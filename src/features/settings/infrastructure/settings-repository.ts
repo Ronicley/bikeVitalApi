@@ -22,7 +22,7 @@ function toAccountSettings(document: {
   distanceUnit: string;
   themePreference: string;
 }): AccountSettings {
-  const locale = document.locale === 'en' ? 'en' : 'pt';
+  const locale = document.locale === 'en' || document.locale === 'es' ? document.locale : 'pt';
   const distanceUnit = document.distanceUnit === 'mi' ? 'mi' : 'km';
   const themePreference =
     document.themePreference === 'light' || document.themePreference === 'dark'

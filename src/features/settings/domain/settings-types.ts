@@ -1,4 +1,4 @@
-export type Locale = 'pt' | 'en';
+export type Locale = 'pt' | 'en' | 'es';
 
 export type DistanceUnit = 'km' | 'mi';
 
@@ -16,3 +16,5 @@ export interface UpsertAccountSettingsInput {
   distanceUnit: DistanceUnit;
   themePreference: ThemePreference;
 }
+
+export type UpdateAccountSettingsInput = Partial<UpsertAccountSettingsInput>;

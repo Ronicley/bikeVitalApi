@@ -13,6 +13,8 @@ import { createProfileService } from './features/account/application/profile-ser
 import { registerProfileRoutes } from './features/account/presentation/profile-routes.js';
 import { createAppStateService } from './features/app-state/application/app-state-service.js';
 import { registerAppStateRoutes } from './features/app-state/presentation/app-state-routes.js';
+import { createSettingsService } from './features/settings/application/settings-service.js';
+import { registerSettingsRoutes } from './features/settings/presentation/settings-routes.js';
 
 /**
  * Dependencies injected into the app builder.
@@ -55,6 +57,7 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
         });
       const profileService = createProfileService({ db: dependencies.db });
       const appStateService = createAppStateService({ db: dependencies.db });
+      const settingsService = createSettingsService({ db: dependencies.db });
 
       registerAuthPlugin(app, { tokenService });
       registerAuthRoutes(app, {
@@ -66,6 +69,9 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       });
       registerAppStateRoutes(app, {
         appStateService,
+      });
+      registerSettingsRoutes(app, {
+        settingsService,
       });
     }
   }

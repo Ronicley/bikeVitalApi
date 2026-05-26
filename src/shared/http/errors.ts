@@ -42,6 +42,23 @@ export function validationFailed(message: string, fields?: ErrorFields): AppErro
   return new AppError(400, 'validation_failed', message, fields);
 }
 
+export function validationFieldsFromIssues(
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
+): ErrorFields {
+  return issues.reduce<ErrorFields>((fields, issue) => {
+    if ('keys' in issue && Array.isArray(issue.keys)) {
+      for (const key of issue.keys) {
+        fields[String(key)] = 'Unrecognized field.';
+      }
+      return fields;
+    }
+
+    const [field] = issue.path;
+    fields[field ? String(field) : '_'] = issue.message;
+    return fields;
+  }, {});
+}
+
 export function unauthorized(message = 'Unauthorized.'): AppError {
   return new AppError(401, 'unauthorized', message);
 }
