@@ -6,7 +6,7 @@ import { validationFailed, validationFieldsFromIssues } from '../../../shared/ht
 
 const patchProfileSchema = z
   .object({
-    name: z.string().min(1),
+    name: z.string().trim().min(1),
   })
   .strict();
 

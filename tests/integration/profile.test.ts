@@ -140,6 +140,28 @@ describe('GET/PATCH /v1/me/profile', () => {
       },
     });
 
+    const blankNamePatch = await app.inject({
+      method: 'PATCH',
+      url: '/v1/me/profile',
+      headers: {
+        authorization: `Bearer ${authBody.accessToken}`,
+      },
+      payload: {
+        name: '   ',
+      },
+    });
+
+    expect(blankNamePatch.statusCode).toBe(400);
+    expect(blankNamePatch.json()).toEqual({
+      error: {
+        code: 'validation_failed',
+        fields: {
+          name: expect.any(String),
+        },
+        message: 'Invalid request payload.',
+      },
+    });
+
     const validPatch = await app.inject({
       method: 'PATCH',
       url: '/v1/me/profile',
