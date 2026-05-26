@@ -129,6 +129,13 @@ describe('GET/PATCH /v1/me/profile', () => {
     expect(invalidPatch.json()).toEqual({
       error: {
         code: 'validation_failed',
+        fields: {
+          accountId: 'Unrecognized field.',
+          authIdentities: 'Unrecognized field.',
+          email: 'Unrecognized field.',
+          provider: 'Unrecognized field.',
+          providerSubject: 'Unrecognized field.',
+        },
         message: 'Invalid request payload.',
       },
     });
