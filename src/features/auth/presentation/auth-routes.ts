@@ -27,6 +27,10 @@ const emailAuthRequestSchema = z.object({
   password: z.string().min(8),
 });
 
+const emailSignUpRequestSchema = emailAuthRequestSchema.extend({
+  name: z.string().trim().min(1).max(100).optional(),
+});
+
 interface RegisterAuthRoutesDependencies {
   authService: AuthService;
   env: Env;
@@ -85,7 +89,7 @@ export function registerAuthRoutes(
   });
 
   app.post('/v1/auth/email/sign-up', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
-    const parsed = emailAuthRequestSchema.safeParse(request.body);
+    const parsed = emailSignUpRequestSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
         error: {

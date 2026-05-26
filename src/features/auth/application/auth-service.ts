@@ -242,6 +242,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         provider: 'email',
         providerSubject: normalizedEmail,
         email: normalizedEmail,
+        name: input.name,
         passwordHash,
         createdAt: now,
         updatedAt: now,
@@ -251,6 +252,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         provider: 'email',
         providerSubject: normalizedEmail,
         email: normalizedEmail,
+        name: input.name,
       });
 
       const profile = await accountRepository.getProfile(accountId);

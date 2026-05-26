@@ -10,6 +10,7 @@ export interface ProviderIdentity {
 export interface EmailAuthInput {
   email: string;
   password: string;
+  name?: string;
 }
 
 export interface AppleSignInInput {
