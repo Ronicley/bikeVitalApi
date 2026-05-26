@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
+import bcrypt from 'bcryptjs';
 import { seedFixedDevUser } from '../../../db/seed-dev-user.js';
 import { createAccountRepository } from '../../account/infrastructure/account-repository.js';
 import { createAppStateRepository } from '../../app-state/infrastructure/app-state-repository.js';
@@ -8,6 +9,7 @@ import { createRefreshSessionRepository } from '../infrastructure/refresh-sessio
 import type {
   AppleSignInInput,
   AuthSuccessResponse,
+  EmailAuthInput,
   ProviderIdentity,
 } from '../domain/auth-types.js';
 import { getDevProviderIdentity } from '../infrastructure/providers/dev.js';
@@ -16,12 +18,14 @@ import { createAppleProvider, type AppleProvider } from '../infrastructure/provi
 import { createTokenService, type TokenService } from './token-service.js';
 import type { Env } from '../../../config/env.js';
 import { getCollections } from '../../../db/collections.js';
-import { unauthorized } from '../../../shared/http/errors.js';
+import { conflict, unauthorized } from '../../../shared/http/errors.js';
 
 export interface AuthService {
   signInWithDevUser: () => Promise<AuthSuccessResponse>;
   signInWithGoogle: (providerToken: string) => Promise<AuthSuccessResponse>;
   signInWithApple: (input: AppleSignInInput) => Promise<AuthSuccessResponse>;
+  signUpWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
+  signInWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
   refreshSession: (refreshToken: string) => Promise<AuthSuccessResponse>;
   getCurrentSession: (accountId: string, sessionId: string) => Promise<AuthSuccessResponse['session']>;
   signOutCurrentSession: (accountId: string, sessionId: string) => Promise<void>;
@@ -36,7 +40,7 @@ interface AuthServiceDependencies {
 }
 
 function providerFromValue(value: string): ProviderIdentity['provider'] {
-  if (value === 'google' || value === 'apple') {
+  if (value === 'google' || value === 'apple' || value === 'email') {
     return value;
   }
 
@@ -52,6 +56,15 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
   const appStateRepository = createAppStateRepository(db);
   const refreshSessions = createRefreshSessionRepository(db);
   const collections = getCollections(db);
+  const passwordHashRounds = 10;
+
+  async function hashPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, passwordHashRounds);
+  }
+
+  async function verifyPassword(password: string, passwordHash: string): Promise<boolean> {
+    return bcrypt.compare(password, passwordHash);
+  }
 
   async function bootstrapAccountDefaults(accountId: string, identity: ProviderIdentity): Promise<void> {
     const now = new Date();
@@ -198,6 +211,79 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: account.accountId,
         provider: account.provider,
+        email: profile?.email,
+        name: profile?.name,
+      });
+    },
+
+    async signUpWithEmail(input) {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const existing = await collections.authIdentities.findOne({
+        provider: 'email',
+        email: normalizedEmail,
+      });
+
+      if (existing) {
+        throw conflict('Email already registered.');
+      }
+
+      const accountId = randomUUID();
+      const now = new Date();
+      const passwordHash = await hashPassword(input.password);
+
+      await collections.accounts.insertOne({
+        accountId,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await collections.authIdentities.insertOne({
+        accountId,
+        provider: 'email',
+        providerSubject: normalizedEmail,
+        email: normalizedEmail,
+        passwordHash,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await bootstrapAccountDefaults(accountId, {
+        provider: 'email',
+        providerSubject: normalizedEmail,
+        email: normalizedEmail,
+      });
+
+      const profile = await accountRepository.getProfile(accountId);
+
+      return issueAuthResponse({
+        accountId,
+        provider: 'email',
+        email: profile?.email,
+        name: profile?.name,
+      });
+    },
+
+    async signInWithEmail(input) {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const identity = await collections.authIdentities.findOne({
+        provider: 'email',
+        email: normalizedEmail,
+      });
+
+      if (!identity || !identity.passwordHash) {
+        throw unauthorized('Invalid email or password.');
+      }
+
+      const matches = await verifyPassword(input.password, identity.passwordHash);
+      if (!matches) {
+        throw unauthorized('Invalid email or password.');
+      }
+
+      const profile = await accountRepository.getProfile(identity.accountId);
+
+      return issueAuthResponse({
+        accountId: identity.accountId,
+        provider: 'email',
         email: profile?.email,
         name: profile?.name,
       });

@@ -10,6 +10,10 @@ export async function ensureIndexes(db: Db): Promise<void> {
       { name: 'uniq_provider_providerSubject', unique: true },
     ),
     collections.authIdentities.createIndex(
+      { provider: 1, email: 1 },
+      { name: 'uniq_authIdentities_provider_email', unique: true, partialFilterExpression: { email: { $type: 'string' } } },
+    ),
+    collections.authIdentities.createIndex(
       { accountId: 1 },
       { name: 'idx_authIdentities_accountId' },
     ),

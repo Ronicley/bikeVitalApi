@@ -22,6 +22,11 @@ const appleOAuthRequestSchema = z
     message: 'Either providerToken or authorizationCode is required.',
   });
 
+const emailAuthRequestSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(8),
+});
+
 interface RegisterAuthRoutesDependencies {
   authService: AuthService;
   env: Env;
@@ -75,6 +80,38 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signInWithApple(parsed.data);
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/email/sign-up', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = emailAuthRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const result = await authService.signUpWithEmail(parsed.data);
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/email/sign-in', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = emailAuthRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const result = await authService.signInWithEmail(parsed.data);
     setNoStore(reply);
     return reply.status(200).send(result);
   });

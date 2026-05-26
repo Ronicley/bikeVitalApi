@@ -1,10 +1,15 @@
-export type AuthProvider = 'google' | 'apple' | 'dev';
+export type AuthProvider = 'google' | 'apple' | 'dev' | 'email';
 
 export interface ProviderIdentity {
   provider: AuthProvider;
   providerSubject: string;
   email?: string;
   name?: string;
+}
+
+export interface EmailAuthInput {
+  email: string;
+  password: string;
 }
 
 export interface AppleSignInInput {

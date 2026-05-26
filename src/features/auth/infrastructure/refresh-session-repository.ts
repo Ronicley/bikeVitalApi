@@ -51,7 +51,10 @@ function toRecord(document: {
   return {
     sessionId: document.sessionId,
     accountId: document.accountId,
-    provider: document.provider === 'google' || document.provider === 'apple' ? document.provider : 'dev',
+    provider:
+      document.provider === 'google' || document.provider === 'apple' || document.provider === 'email'
+        ? document.provider
+        : 'dev',
     createdAt: document.createdAt,
     expiresAt: document.expiresAt,
     revokedAt: document.revokedAt,

@@ -23,6 +23,7 @@ const envSchema = z.object({
   APPLE_TEAM_ID: z.string().trim().optional(),
   APPLE_KEY_ID: z.string().trim().optional(),
   APPLE_PRIVATE_KEY: z.string().trim().optional(),
+
 });
 
 export type Env = z.infer<typeof envSchema>;

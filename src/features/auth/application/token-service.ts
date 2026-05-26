@@ -23,7 +23,7 @@ export interface TokenService {
 }
 
 function isAuthProvider(value: unknown): value is AuthProvider {
-  return value === 'google' || value === 'apple' || value === 'dev';
+  return value === 'google' || value === 'apple' || value === 'dev' || value === 'email';
 }
 
 function requiredString(value: unknown, field: string): string {

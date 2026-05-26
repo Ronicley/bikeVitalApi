@@ -7,16 +7,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "npm run build && node dist/src/index.js",
+    "dev": "npm run build && node --env-file=.env dist/src/index.js",
     "dev:docker": "node scripts/dev-docker.mjs",
     "build": "tsc",
-    "start": "node dist/src/index.js",
+    "start": "node --env-file=.env dist/src/index.js",
     "test": "vitest run",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "typecheck": "tsc --noEmit",
-    "seed:dev": "node dist/src/db/seed.js"
+    "seed:dev": "node --env-file=.env dist/src/db/seed.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "fastify": "^5.8.5",
     "google-auth-library": "^10.6.2",
     "jose": "^6.2.3",
