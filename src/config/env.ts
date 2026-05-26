@@ -1,0 +1,73 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('production'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+
+  // MongoDB
+  MONGODB_URI: z.string().min(1),
+  MONGODB_DATABASE: z.string().min(1),
+
+  // JWT
+  JWT_SECRET: z.string().min(32),
+  JWT_ISSUER: z.string().min(1),
+  JWT_AUDIENCE: z.string().min(1),
+
+  // Google OAuth (required outside local/test — see D-08 guard below)
+  GOOGLE_CLIENT_ID: z.string().optional(),
+
+  // Apple OAuth (required outside local/test — see D-08 guard below)
+  APPLE_CLIENT_ID: z.string().optional(),
+  APPLE_TEAM_ID: z.string().optional(),
+  APPLE_KEY_ID: z.string().optional(),
+  APPLE_PRIVATE_KEY: z.string().optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * D-08: Outside local development and test environments, missing Google or
+ * Apple OAuth credentials must cause startup to fail rather than allowing a
+ * partially configured server to run.
+ */
+function enforceOAuthCredentials(env: Env): void {
+  if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') {
+    return;
+  }
+
+  const missing: string[] = [];
+
+  if (!env.GOOGLE_CLIENT_ID) missing.push('GOOGLE_CLIENT_ID');
+  if (!env.APPLE_CLIENT_ID) missing.push('APPLE_CLIENT_ID');
+  if (!env.APPLE_TEAM_ID) missing.push('APPLE_TEAM_ID');
+  if (!env.APPLE_KEY_ID) missing.push('APPLE_KEY_ID');
+  if (!env.APPLE_PRIVATE_KEY) missing.push('APPLE_PRIVATE_KEY');
+
+  if (missing.length > 0) {
+    throw new Error(
+      `[D-08] Missing required OAuth credentials for non-local startup: ${missing.join(', ')}. ` +
+        `Set these environment variables or run with NODE_ENV=development.`,
+    );
+  }
+}
+
+/**
+ * Validate and return typed environment variables.
+ * Throws on missing or invalid values, and enforces D-08 outside local/test.
+ */
+export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const result = envSchema.safeParse(source);
+
+  if (!result.success) {
+    const formatted = result.error.issues
+      .map((i) => `  ${i.path.join('.')}: ${i.message}`)
+      .join('\n');
+    throw new Error(`Environment validation failed:\n${formatted}`);
+  }
+
+  enforceOAuthCredentials(result.data);
+
+  return result.data;
+}
