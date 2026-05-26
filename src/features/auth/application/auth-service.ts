@@ -3,7 +3,7 @@ import type { Db } from 'mongodb';
 import { seedFixedDevUser } from '../../../db/seed-dev-user.js';
 import { createAccountRepository } from '../../account/infrastructure/account-repository.js';
 import { createAppStateRepository } from '../../app-state/infrastructure/app-state-repository.js';
-import { createSettingsRepository } from '../../settings/infrastructure/settings-repository.js';
+import { SETTINGS_DEFAULTS } from '../../settings/infrastructure/settings-repository.js';
 import { createRefreshSessionRepository } from '../infrastructure/refresh-session-repository.js';
 import type {
   AppleSignInInput,
@@ -49,10 +49,33 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
   const googleProvider = dependencies.googleProvider ?? createGoogleProvider(env);
   const appleProvider = dependencies.appleProvider ?? createAppleProvider(env);
   const accountRepository = createAccountRepository(db);
-  const settingsRepository = createSettingsRepository(db);
   const appStateRepository = createAppStateRepository(db);
   const refreshSessions = createRefreshSessionRepository(db);
   const collections = getCollections(db);
+
+  async function bootstrapAccountDefaults(accountId: string, identity: ProviderIdentity): Promise<void> {
+    const now = new Date();
+    await accountRepository.upsertProfile(accountId, {
+      email: identity.email,
+      name: identity.name,
+    });
+
+    await collections.settings.updateOne(
+      { accountId },
+      {
+        $setOnInsert: {
+          accountId,
+          ...SETTINGS_DEFAULTS,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
+
+    await appStateRepository.upsertEmptyBikeSetup(accountId);
+    await appStateRepository.upsertEmptyRideLog(accountId);
+  }
 
   async function ensureIdentity(identity: ProviderIdentity): Promise<{ accountId: string; provider: ProviderIdentity['provider'] }> {
     const now = new Date();
@@ -63,12 +86,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
 
     if (existing) {
       const accountId = existing.accountId;
-      await accountRepository.upsertProfile(accountId, {
-        email: identity.email,
-        name: identity.name,
-      });
-      await settingsRepository.getOrCreateSettings(accountId);
-      await appStateRepository.getOrCreateAppStateShell(accountId);
+      await bootstrapAccountDefaults(accountId, identity);
       return {
         accountId,
         provider: providerFromValue(existing.provider),
@@ -92,12 +110,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       updatedAt: now,
     });
 
-    await accountRepository.upsertProfile(accountId, {
-      email: identity.email,
-      name: identity.name,
-    });
-    await settingsRepository.getOrCreateSettings(accountId);
-    await appStateRepository.getOrCreateAppStateShell(accountId);
+    await bootstrapAccountDefaults(accountId, identity);
 
     return {
       accountId,
