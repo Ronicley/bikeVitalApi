@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import type { Db } from 'mongodb';
+import { seedFixedDevUser } from '../../../db/seed-dev-user.js';
+import { createAccountRepository } from '../../account/infrastructure/account-repository.js';
+import { createAppStateRepository } from '../../app-state/infrastructure/app-state-repository.js';
+import { createSettingsRepository } from '../../settings/infrastructure/settings-repository.js';
+import { createRefreshSessionRepository } from '../infrastructure/refresh-session-repository.js';
+import type { AuthSuccessResponse, ProviderIdentity } from '../domain/auth-types.js';
+import { getDevProviderIdentity } from '../infrastructure/providers/dev.js';
+import { createTokenService, type TokenService } from './token-service.js';
+import type { Env } from '../../../config/env.js';
+import { getCollections } from '../../../db/collections.js';
+import { unauthorized } from '../../../shared/http/errors.js';
+
+export interface AuthService {
+  signInWithDevUser: () => Promise<AuthSuccessResponse>;
+  refreshSession: (refreshToken: string) => Promise<AuthSuccessResponse>;
+  getCurrentSession: (accountId: string, sessionId: string) => Promise<AuthSuccessResponse['session']>;
+  signOutCurrentSession: (accountId: string, sessionId: string) => Promise<void>;
+}
+
+interface AuthServiceDependencies {
+  db: Db;
+  env: Env;
+  tokenService?: TokenService;
+}
+
+function providerFromValue(value: string): ProviderIdentity['provider'] {
+  if (value === 'google' || value === 'apple') {
+    return value;
+  }
+
+  return 'dev';
+}
+
+export function createAuthService(dependencies: AuthServiceDependencies): AuthService {
+  const { db, env } = dependencies;
+  const tokenService = dependencies.tokenService ?? createTokenService(env);
+  const accountRepository = createAccountRepository(db);
+  const settingsRepository = createSettingsRepository(db);
+  const appStateRepository = createAppStateRepository(db);
+  const refreshSessions = createRefreshSessionRepository(db);
+  const collections = getCollections(db);
+
+  async function ensureIdentity(identity: ProviderIdentity): Promise<{ accountId: string; provider: ProviderIdentity['provider'] }> {
+    const now = new Date();
+    const existing = await collections.authIdentities.findOne({
+      provider: identity.provider,
+      providerSubject: identity.providerSubject,
+    });
+
+    if (existing) {
+      const accountId = existing.accountId;
+      await accountRepository.upsertProfile(accountId, {
+        email: identity.email,
+        name: identity.name,
+      });
+      await settingsRepository.getOrCreateSettings(accountId);
+      await appStateRepository.getOrCreateAppStateShell(accountId);
+      return {
+        accountId,
+        provider: providerFromValue(existing.provider),
+      };
+    }
+
+    const accountId = randomUUID();
+    await collections.accounts.insertOne({
+      accountId,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await collections.authIdentities.insertOne({
+      accountId,
+      provider: identity.provider,
+      providerSubject: identity.providerSubject,
+      email: identity.email,
+      name: identity.name,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await accountRepository.upsertProfile(accountId, {
+      email: identity.email,
+      name: identity.name,
+    });
+    await settingsRepository.getOrCreateSettings(accountId);
+    await appStateRepository.getOrCreateAppStateShell(accountId);
+
+    return {
+      accountId,
+      provider: identity.provider,
+    };
+  }
+
+  async function issueAuthResponse(input: {
+    accountId: string;
+    provider: ProviderIdentity['provider'];
+    email?: string;
+    name?: string;
+    signedInAt?: Date;
+    refreshToken?: string;
+    sessionId?: string;
+  }): Promise<AuthSuccessResponse> {
+    const signedInAt = input.signedInAt ?? new Date();
+    const sessionId = input.sessionId ?? randomUUID();
+    const issuedAccess = await tokenService.issueAccessToken({
+      accountId: input.accountId,
+      sessionId,
+      provider: input.provider,
+      now: signedInAt,
+    });
+
+    let refreshToken = input.refreshToken;
+    if (!refreshToken) {
+      const createdSession = await refreshSessions.create({
+        sessionId,
+        accountId: input.accountId,
+        provider: input.provider,
+        now: signedInAt,
+      });
+      refreshToken = createdSession.refreshToken;
+    }
+
+    return {
+      session: {
+        user: {
+          id: input.accountId,
+          provider: input.provider,
+          email: input.email,
+          name: input.name,
+        },
+        signedInAt: signedInAt.toISOString(),
+      },
+      accessToken: issuedAccess.token,
+      refreshToken,
+    };
+  }
+
+  return {
+    async signInWithDevUser() {
+      await seedFixedDevUser(db);
+      const devIdentity = getDevProviderIdentity();
+      const profile = await accountRepository.getProfile('dev-account-local');
+      const identity = await ensureIdentity(devIdentity);
+
+      return issueAuthResponse({
+        accountId: identity.accountId,
+        provider: identity.provider,
+        email: profile?.email,
+        name: profile?.name,
+      });
+    },
+
+    async refreshSession(refreshToken) {
+      const now = new Date();
+      const nextSessionId = randomUUID();
+      const rotated = await refreshSessions.rotate(refreshToken, nextSessionId, now);
+
+      if (!rotated) {
+        throw unauthorized('Invalid or expired refresh token.');
+      }
+
+      const profile = await accountRepository.getProfile(rotated.next.accountId);
+
+      return issueAuthResponse({
+        accountId: rotated.next.accountId,
+        provider: rotated.next.provider,
+        email: profile?.email,
+        name: profile?.name,
+        signedInAt: now,
+        refreshToken: rotated.refreshToken,
+        sessionId: rotated.next.sessionId,
+      });
+    },
+
+    async getCurrentSession(accountId, sessionId) {
+      const record = await refreshSessions.findBySessionId(sessionId);
+      if (
+        !record ||
+        record.accountId !== accountId ||
+        record.revokedAt !== null ||
+        record.expiresAt.getTime() <= Date.now()
+      ) {
+        throw unauthorized('Session not found or expired.');
+      }
+
+      const profile = await accountRepository.getProfile(accountId);
+      return {
+        user: {
+          id: accountId,
+          provider: record.provider,
+          email: profile?.email,
+          name: profile?.name,
+        },
+        signedInAt: record.createdAt.toISOString(),
+      };
+    },
+
+    async signOutCurrentSession(accountId, sessionId) {
+      await refreshSessions.revokeCurrentSession(sessionId, accountId);
+    },
+  };
+}

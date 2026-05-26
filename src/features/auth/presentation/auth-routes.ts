@@ -1,0 +1,64 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { Env } from '../../../config/env.js';
+import type { AuthService } from '../application/auth-service.js';
+import { forbidden } from '../../../shared/http/errors.js';
+import { requireAuthContext } from '../../../shared/http/auth-context.js';
+
+const refreshRequestSchema = z.object({
+  refreshToken: z.string().min(1),
+});
+
+interface RegisterAuthRoutesDependencies {
+  authService: AuthService;
+  env: Env;
+}
+
+function setNoStore(reply: { header: (name: string, value: string) => unknown }): void {
+  reply.header('Cache-Control', 'no-store');
+}
+
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  dependencies: RegisterAuthRoutesDependencies,
+): void {
+  const authService = dependencies.authService;
+
+  app.post('/v1/auth/dev/sign-in', async (_request, reply) => {
+    if (!(dependencies.env.NODE_ENV === 'development' || dependencies.env.NODE_ENV === 'test')) {
+      throw forbidden('Development sign-in is disabled in this environment.');
+    }
+
+    const result = await authService.signInWithDevUser();
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/refresh', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = refreshRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const result = await authService.refreshSession(parsed.data.refreshToken);
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.get('/v1/auth/session', { preHandler: app.requireAuth }, async (request, reply) => {
+    const authContext = requireAuthContext(request);
+    const session = await authService.getCurrentSession(authContext.accountId, authContext.sessionId);
+    return reply.status(200).send({ session });
+  });
+
+  app.post('/v1/auth/sign-out', { preHandler: app.requireAuth }, async (request, reply) => {
+    const authContext = requireAuthContext(request);
+    await authService.signOutCurrentSession(authContext.accountId, authContext.sessionId);
+    return reply.status(204).send();
+  });
+}
