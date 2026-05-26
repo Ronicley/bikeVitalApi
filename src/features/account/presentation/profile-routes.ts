@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ProfileService } from '../application/profile-service.js';
 import { requireAuthContext } from '../../../shared/http/auth-context.js';
-import { validationFailed } from '../../../shared/http/errors.js';
+import { validationFailed, validationFieldsFromIssues } from '../../../shared/http/errors.js';
 
 const patchProfileSchema = z
   .object({
@@ -29,7 +29,7 @@ export function registerProfileRoutes(
     const parsed = patchProfileSchema.safeParse(request.body);
 
     if (!parsed.success) {
-      throw validationFailed('Invalid request payload.');
+      throw validationFailed('Invalid request payload.', validationFieldsFromIssues(parsed.error.issues));
     }
 
     const profile = await dependencies.profileService.updateDisplayName(authContext.accountId, parsed.data.name);
