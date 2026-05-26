@@ -12,7 +12,7 @@
     "build": "tsc",
     "start": "node dist/src/index.js",
     "test": "vitest run",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "node scripts/run-integration-tests.mjs",
     "typecheck": "tsc --noEmit",
     "seed:dev": "node --experimental-strip-types scripts/seed-dev.ts"
   },
