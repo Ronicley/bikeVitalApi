@@ -5,8 +5,14 @@ import { createAccountRepository } from '../../account/infrastructure/account-re
 import { createAppStateRepository } from '../../app-state/infrastructure/app-state-repository.js';
 import { createSettingsRepository } from '../../settings/infrastructure/settings-repository.js';
 import { createRefreshSessionRepository } from '../infrastructure/refresh-session-repository.js';
-import type { AuthSuccessResponse, ProviderIdentity } from '../domain/auth-types.js';
+import type {
+  AppleSignInInput,
+  AuthSuccessResponse,
+  ProviderIdentity,
+} from '../domain/auth-types.js';
 import { getDevProviderIdentity } from '../infrastructure/providers/dev.js';
+import { createGoogleProvider, type GoogleProvider } from '../infrastructure/providers/google.js';
+import { createAppleProvider, type AppleProvider } from '../infrastructure/providers/apple.js';
 import { createTokenService, type TokenService } from './token-service.js';
 import type { Env } from '../../../config/env.js';
 import { getCollections } from '../../../db/collections.js';
@@ -14,6 +20,8 @@ import { unauthorized } from '../../../shared/http/errors.js';
 
 export interface AuthService {
   signInWithDevUser: () => Promise<AuthSuccessResponse>;
+  signInWithGoogle: (providerToken: string) => Promise<AuthSuccessResponse>;
+  signInWithApple: (input: AppleSignInInput) => Promise<AuthSuccessResponse>;
   refreshSession: (refreshToken: string) => Promise<AuthSuccessResponse>;
   getCurrentSession: (accountId: string, sessionId: string) => Promise<AuthSuccessResponse['session']>;
   signOutCurrentSession: (accountId: string, sessionId: string) => Promise<void>;
@@ -23,6 +31,8 @@ interface AuthServiceDependencies {
   db: Db;
   env: Env;
   tokenService?: TokenService;
+  googleProvider?: GoogleProvider;
+  appleProvider?: AppleProvider;
 }
 
 function providerFromValue(value: string): ProviderIdentity['provider'] {
@@ -36,6 +46,8 @@ function providerFromValue(value: string): ProviderIdentity['provider'] {
 export function createAuthService(dependencies: AuthServiceDependencies): AuthService {
   const { db, env } = dependencies;
   const tokenService = dependencies.tokenService ?? createTokenService(env);
+  const googleProvider = dependencies.googleProvider ?? createGoogleProvider(env);
+  const appleProvider = dependencies.appleProvider ?? createAppleProvider(env);
   const accountRepository = createAccountRepository(db);
   const settingsRepository = createSettingsRepository(db);
   const appStateRepository = createAppStateRepository(db);
@@ -147,6 +159,32 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: identity.accountId,
         provider: identity.provider,
+        email: profile?.email,
+        name: profile?.name,
+      });
+    },
+
+    async signInWithGoogle(providerToken) {
+      const identity = await googleProvider.verify(providerToken);
+      const account = await ensureIdentity(identity);
+      const profile = await accountRepository.getProfile(account.accountId);
+
+      return issueAuthResponse({
+        accountId: account.accountId,
+        provider: account.provider,
+        email: profile?.email,
+        name: profile?.name,
+      });
+    },
+
+    async signInWithApple(input) {
+      const identity = await appleProvider.verify(input);
+      const account = await ensureIdentity(identity);
+      const profile = await accountRepository.getProfile(account.accountId);
+
+      return issueAuthResponse({
+        accountId: account.accountId,
+        provider: account.provider,
         email: profile?.email,
         name: profile?.name,
       });

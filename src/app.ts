@@ -6,6 +6,7 @@ import type { Db } from 'mongodb';
 import type { Env } from './config/env.js';
 import { createTokenService } from './features/auth/application/token-service.js';
 import { createAuthService } from './features/auth/application/auth-service.js';
+import type { AuthService } from './features/auth/application/auth-service.js';
 import { registerAuthPlugin } from './plugins/auth.js';
 import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js';
 
@@ -16,6 +17,7 @@ import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js'
 export interface AppDependencies extends HealthDependencies {
   db?: Db;
   env?: Env;
+  authService?: AuthService;
 }
 
 /**
@@ -41,11 +43,12 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
 
     if (dependencies.db && dependencies.env) {
       const tokenService = createTokenService(dependencies.env);
-      const authService = createAuthService({
-        db: dependencies.db,
-        env: dependencies.env,
-        tokenService,
-      });
+      const authService = dependencies.authService ??
+        createAuthService({
+          db: dependencies.db,
+          env: dependencies.env,
+          tokenService,
+        });
 
       registerAuthPlugin(app, { tokenService });
       registerAuthRoutes(app, {

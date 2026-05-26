@@ -7,6 +7,11 @@ export interface ProviderIdentity {
   name?: string;
 }
 
+export interface AppleSignInInput {
+  providerToken?: string;
+  authorizationCode?: string;
+}
+
 export interface AuthSession {
   user: {
     id: string;

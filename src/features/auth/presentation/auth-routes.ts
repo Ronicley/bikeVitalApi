@@ -9,6 +9,19 @@ const refreshRequestSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
+const googleOAuthRequestSchema = z.object({
+  providerToken: z.string().min(1),
+});
+
+const appleOAuthRequestSchema = z
+  .object({
+    providerToken: z.string().min(1).optional(),
+    authorizationCode: z.string().min(1).optional(),
+  })
+  .refine((payload) => Boolean(payload.providerToken || payload.authorizationCode), {
+    message: 'Either providerToken or authorizationCode is required.',
+  });
+
 interface RegisterAuthRoutesDependencies {
   authService: AuthService;
   env: Env;
@@ -30,6 +43,38 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signInWithDevUser();
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/oauth/google', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = googleOAuthRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const result = await authService.signInWithGoogle(parsed.data.providerToken);
+    setNoStore(reply);
+    return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/oauth/apple', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = appleOAuthRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const result = await authService.signInWithApple(parsed.data);
     setNoStore(reply);
     return reply.status(200).send(result);
   });
