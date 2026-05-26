@@ -1,0 +1,31 @@
+{
+  "name": "bikevital-api",
+  "version": "0.1.0",
+  "description": "BikeVital REST API — Phase 6 platform foundation",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --experimental-strip-types src/index.ts",
+    "dev:docker": "docker compose up --build",
+    "build": "tsc",
+    "start": "node dist/src/index.js",
+    "test": "vitest run",
+    "test:integration": "vitest run tests/integration",
+    "typecheck": "tsc --noEmit",
+    "seed:dev": "node --experimental-strip-types scripts/seed-dev.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.8.5",
+    "google-auth-library": "^10.6.2",
+    "jose": "^6.2.3",
+    "mongodb": "^7.2.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.7"
+  }
+}
