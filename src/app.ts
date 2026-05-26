@@ -2,13 +2,20 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerHealthRoutes } from './features/health/health-routes.js';
 import type { HealthDependencies } from './features/health/health-service.js';
+import type { Db } from 'mongodb';
+import type { Env } from './config/env.js';
+import { createTokenService } from './features/auth/application/token-service.js';
+import { createAuthService } from './features/auth/application/auth-service.js';
+import { registerAuthPlugin } from './plugins/auth.js';
+import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js';
 
 /**
  * Dependencies injected into the app builder.
  * Extended by later plans to include DB client, services, etc.
  */
 export interface AppDependencies extends HealthDependencies {
-  // Plan 04 will add MongoClient and other service instances here.
+  db?: Db;
+  env?: Env;
 }
 
 /**
@@ -31,6 +38,21 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
 
   if (dependencies) {
     registerHealthRoutes(app, dependencies);
+
+    if (dependencies.db && dependencies.env) {
+      const tokenService = createTokenService(dependencies.env);
+      const authService = createAuthService({
+        db: dependencies.db,
+        env: dependencies.env,
+        tokenService,
+      });
+
+      registerAuthPlugin(app, { tokenService });
+      registerAuthRoutes(app, {
+        authService,
+        env: dependencies.env,
+      });
+    }
   }
 
   return app;

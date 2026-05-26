@@ -10,6 +10,8 @@ const mongo = createMongoConnection(env);
 
 const app = buildApp({
   checkMongoReadiness: mongo.checkReadiness,
+  db: mongo.db,
+  env,
 });
 
 async function start(): Promise<void> {
