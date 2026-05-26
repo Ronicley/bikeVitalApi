@@ -184,4 +184,104 @@ describe('POST /v1/auth/email/*', () => {
       },
     });
   });
+
+  it('changes password for an authenticated email account and invalidates the previous password', async () => {
+    const app = buildApp({
+      checkMongoReadiness: mongo.checkReadiness,
+      db: mongo.db,
+      env,
+    });
+
+    const email = 'change-password@example.com';
+
+    const signUpResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/sign-up',
+      payload: {
+        email,
+        password: 'password123',
+      },
+    });
+    const signUpBody = signUpResponse.json<{ accessToken: string }>();
+
+    const changeResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/change-password',
+      headers: {
+        authorization: `Bearer ${signUpBody.accessToken}`,
+      },
+      payload: {
+        currentPassword: 'password123',
+        newPassword: 'newpassword123',
+      },
+    });
+
+    expect(changeResponse.statusCode).toBe(204);
+
+    const oldPasswordSignIn = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/sign-in',
+      payload: {
+        email,
+        password: 'password123',
+      },
+    });
+
+    expect(oldPasswordSignIn.statusCode).toBe(401);
+    expect(oldPasswordSignIn.json()).toEqual({
+      error: {
+        code: 'unauthorized',
+        message: 'Invalid email or password.',
+      },
+    });
+
+    const newPasswordSignIn = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/sign-in',
+      payload: {
+        email,
+        password: 'newpassword123',
+      },
+    });
+
+    expect(newPasswordSignIn.statusCode).toBe(200);
+  });
+
+  it('rejects password change with invalid current password', async () => {
+    const app = buildApp({
+      checkMongoReadiness: mongo.checkReadiness,
+      db: mongo.db,
+      env,
+    });
+
+    const signUpResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/sign-up',
+      payload: {
+        email: 'invalid-current@example.com',
+        password: 'password123',
+      },
+    });
+    const signUpBody = signUpResponse.json<{ accessToken: string }>();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/change-password',
+      headers: {
+        authorization: `Bearer ${signUpBody.accessToken}`,
+      },
+      payload: {
+        currentPassword: 'wrongpassword123',
+        newPassword: 'newpassword123',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({
+      error: {
+        code: 'unauthorized',
+        message: 'Invalid current password.',
+      },
+    });
+  });
 });

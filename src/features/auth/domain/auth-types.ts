@@ -13,6 +13,11 @@ export interface EmailAuthInput {
   name?: string;
 }
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface AppleSignInInput {
   providerToken?: string;
   authorizationCode?: string;

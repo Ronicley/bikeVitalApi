@@ -31,6 +31,13 @@ const emailSignUpRequestSchema = emailAuthRequestSchema.extend({
   name: z.string().trim().min(1).max(100).optional(),
 });
 
+const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z.string().trim().min(1),
+    newPassword: z.string().trim().min(8),
+  })
+  .strict();
+
 interface RegisterAuthRoutesDependencies {
   authService: AuthService;
   env: Env;
@@ -118,6 +125,22 @@ export function registerAuthRoutes(
     const result = await authService.signInWithEmail(parsed.data);
     setNoStore(reply);
     return reply.status(200).send(result);
+  });
+
+  app.post('/v1/auth/email/change-password', { preHandler: app.requireAuth }, async (request: FastifyRequest<{ Body: unknown }>, reply) => {
+    const parsed = changePasswordRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'validation_failed',
+          message: 'Invalid request payload.',
+        },
+      });
+    }
+
+    const authContext = requireAuthContext(request);
+    await authService.changePassword(authContext.accountId, parsed.data);
+    return reply.status(204).send();
   });
 
   app.post('/v1/auth/refresh', async (request: FastifyRequest<{ Body: unknown }>, reply) => {

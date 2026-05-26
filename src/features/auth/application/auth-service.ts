@@ -9,6 +9,7 @@ import { createRefreshSessionRepository } from '../infrastructure/refresh-sessio
 import type {
   AppleSignInInput,
   AuthSuccessResponse,
+  ChangePasswordInput,
   EmailAuthInput,
   ProviderIdentity,
 } from '../domain/auth-types.js';
@@ -18,7 +19,7 @@ import { createAppleProvider, type AppleProvider } from '../infrastructure/provi
 import { createTokenService, type TokenService } from './token-service.js';
 import type { Env } from '../../../config/env.js';
 import { getCollections } from '../../../db/collections.js';
-import { conflict, unauthorized } from '../../../shared/http/errors.js';
+import { badRequest, conflict, forbidden, unauthorized } from '../../../shared/http/errors.js';
 
 export interface AuthService {
   signInWithDevUser: () => Promise<AuthSuccessResponse>;
@@ -26,6 +27,7 @@ export interface AuthService {
   signInWithApple: (input: AppleSignInInput) => Promise<AuthSuccessResponse>;
   signUpWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
   signInWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
+  changePassword: (accountId: string, input: ChangePasswordInput) => Promise<void>;
   refreshSession: (refreshToken: string) => Promise<AuthSuccessResponse>;
   getCurrentSession: (accountId: string, sessionId: string) => Promise<AuthSuccessResponse['session']>;
   signOutCurrentSession: (accountId: string, sessionId: string) => Promise<void>;
@@ -289,6 +291,47 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         email: profile?.email,
         name: profile?.name,
       });
+    },
+
+    async changePassword(accountId, input) {
+      const currentPassword = input.currentPassword.trim();
+      const newPassword = input.newPassword.trim();
+
+      if (newPassword.length < 8) {
+        throw badRequest('New password must be at least 8 characters.');
+      }
+
+      if (currentPassword === newPassword) {
+        throw badRequest('New password must be different from current password.');
+      }
+
+      const identity = await collections.authIdentities.findOne({
+        accountId,
+        provider: 'email',
+      });
+
+      if (!identity || !identity.passwordHash) {
+        throw forbidden('Password change is only available for email accounts.');
+      }
+
+      const currentMatches = await verifyPassword(currentPassword, identity.passwordHash);
+      if (!currentMatches) {
+        throw unauthorized('Invalid current password.');
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+      await collections.authIdentities.updateOne(
+        {
+          accountId,
+          provider: 'email',
+        },
+        {
+          $set: {
+            passwordHash,
+            updatedAt: new Date(),
+          },
+        },
+      );
     },
 
     async refreshSession(refreshToken) {
