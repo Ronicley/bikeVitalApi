@@ -1,0 +1,32 @@
+export type AuthProvider = 'google' | 'apple' | 'dev';
+
+export interface ProviderIdentity {
+  provider: AuthProvider;
+  providerSubject: string;
+  email?: string;
+  name?: string;
+}
+
+export interface AuthSession {
+  user: {
+    id: string;
+    provider: AuthProvider;
+    email?: string;
+    name?: string;
+  };
+  signedInAt: string;
+}
+
+export interface AuthSuccessResponse {
+  session: AuthSession;
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface AccessTokenClaims {
+  accountId: string;
+  sessionId: string;
+  provider: AuthProvider;
+  issuedAt: string;
+  expiresAt: string;
+}

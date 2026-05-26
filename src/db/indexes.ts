@@ -25,6 +25,10 @@ export async function ensureIndexes(db: Db): Promise<void> {
       { accountId: 1, revokedAt: 1, expiresAt: 1 },
       { name: 'idx_refreshSessions_account_revoked_expires' },
     ),
+    collections.refreshSessions.createIndex(
+      { refreshTokenHash: 1 },
+      { name: 'uniq_refreshSessions_refreshTokenHash', unique: true },
+    ),
     collections.profiles.createIndex(
       { accountId: 1 },
       { name: 'uniq_profiles_accountId', unique: true },

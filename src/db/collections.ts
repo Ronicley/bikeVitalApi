@@ -19,10 +19,12 @@ export interface AuthIdentityDocument extends Document {
 export interface RefreshSessionDocument extends Document {
   sessionId: string;
   accountId: string;
+  provider: string;
   refreshTokenHash: string;
   createdAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
+  replacedBySessionId: string | null;
 }
 
 export interface ProfileDocument extends Document {
