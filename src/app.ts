@@ -1,11 +1,14 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { registerErrorHandler } from './plugins/error-handler.js';
+import { registerHealthRoutes } from './features/health/health-routes.js';
+import type { HealthDependencies } from './features/health/health-service.js';
 
 /**
  * Dependencies injected into the app builder.
  * Extended by later plans to include DB client, services, etc.
  */
-export interface AppDependencies {
-  // Placeholder — Plan 03 injects MongoClient and service instances here.
+export interface AppDependencies extends HealthDependencies {
+  // Plan 04 will add MongoClient and other service instances here.
 }
 
 /**
@@ -24,10 +27,11 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
     },
   });
 
-  // Plan 03 registers: GET /health, GET /v1/me/app-state, auth routes, etc.
-  // Register routes here as plugins in later plans.
+  registerErrorHandler(app);
 
-  void dependencies; // suppress unused-param lint until dependencies are used
+  if (dependencies) {
+    registerHealthRoutes(app, dependencies);
+  }
 
   return app;
 }
