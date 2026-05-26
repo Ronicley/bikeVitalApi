@@ -7,14 +7,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node --experimental-strip-types src/index.ts",
-    "dev:docker": "docker compose up --build",
+    "dev": "npm run build && node dist/src/index.js",
+    "dev:docker": "node scripts/dev-docker.mjs",
     "build": "tsc",
     "start": "node dist/src/index.js",
     "test": "vitest run",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "typecheck": "tsc --noEmit",
-    "seed:dev": "node --experimental-strip-types scripts/seed-dev.ts"
+    "seed:dev": "node dist/src/db/seed.js"
   },
   "dependencies": {
     "fastify": "^5.8.5",

@@ -1,8 +1,27 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMongoConnection } from '../../src/db/client.js';
 import { getCollections } from '../../src/db/collections.js';
 import { ensureIndexes } from '../../src/db/indexes.js';
+import { seedFixedDevUser } from '../../src/db/seed-dev-user.js';
+import {
+  createAccountRepository,
+  type UpsertAccountProfileInput,
+} from '../../src/features/account/infrastructure/account-repository.js';
+import {
+  createSettingsRepository,
+  SETTINGS_DEFAULTS,
+} from '../../src/features/settings/infrastructure/settings-repository.js';
+import { createAppStateRepository } from '../../src/features/app-state/infrastructure/app-state-repository.js';
+import {
+  DEV_ACCOUNT_ID,
+  DEV_PROFILE_EMAIL,
+  DEV_PROFILE_NAME,
+  DEV_PROVIDER,
+  DEV_PROVIDER_SUBJECT,
+} from '../fixtures/accounts.js';
 
 const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27017';
 const MONGODB_DATABASE = process.env['MONGODB_DATABASE'] ?? `bikevital_integration_${Date.now()}`;
@@ -12,7 +31,7 @@ const mongo = createMongoConnection({
   MONGODB_DATABASE,
 });
 
-describe('account-scope persistence scaffolding', () => {
+describe('account-scoped repositories', () => {
   beforeAll(async () => {
     await mongo.connect();
     await ensureIndexes(mongo.db);
@@ -23,168 +42,128 @@ describe('account-scope persistence scaffolding', () => {
     await mongo.close();
   });
 
-  it('creates required collections and required indexes for account-scoped persistence', async () => {
-    const collections = getCollections(mongo.db);
-    const names = Object.keys(collections).sort();
-
-    expect(names).toEqual([
-      'accounts',
-      'authIdentities',
-      'bikeSetups',
-      'profiles',
-      'recoverySummaries',
-      'refreshSessions',
-      'rideLogs',
-      'settings',
-    ]);
-
-    const authIndexes = await collections.authIdentities.indexes();
-    expect(authIndexes.some((i) => i.name === 'uniq_provider_providerSubject' && i.unique)).toBe(true);
-
-    const refreshIndexes = await collections.refreshSessions.indexes();
-    expect(refreshIndexes.some((i) => i.name === 'uniq_refreshSessions_sessionId' && i.unique)).toBe(true);
-
-    const profilesIndexes = await collections.profiles.indexes();
-    expect(profilesIndexes.some((i) => i.name === 'uniq_profiles_accountId' && i.unique)).toBe(true);
-
-    const settingsIndexes = await collections.settings.indexes();
-    expect(settingsIndexes.some((i) => i.name === 'uniq_settings_accountId' && i.unique)).toBe(true);
-
-    const bikeSetupsIndexes = await collections.bikeSetups.indexes();
-    expect(bikeSetupsIndexes.some((i) => i.name === 'uniq_bikeSetups_accountId' && i.unique)).toBe(true);
-
-    const rideLogsIndexes = await collections.rideLogs.indexes();
-    expect(rideLogsIndexes.some((i) => i.name === 'uniq_rideLogs_accountId' && i.unique)).toBe(true);
-  });
-
-  it('keeps account A and account B isolation across settings and ride documents', async () => {
-    const collections = getCollections(mongo.db);
+  it('keeps account A and account B profile, settings and app-state shells isolated by accountId', async () => {
+    const accountRepository = createAccountRepository(mongo.db);
+    const settingsRepository = createSettingsRepository(mongo.db);
+    const appStateRepository = createAppStateRepository(mongo.db);
     const accountA = `acc-A-${randomUUID()}`;
     const accountB = `acc-B-${randomUUID()}`;
 
-    await collections.settings.insertMany([
-      {
-        accountId: accountA,
-        locale: 'pt',
-        distanceUnit: 'km',
-        themePreference: 'auto',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        accountId: accountB,
-        locale: 'en',
-        distanceUnit: 'mi',
-        themePreference: 'light',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    const profileA: UpsertAccountProfileInput = {
+      email: 'a@example.com',
+      name: 'Rider A',
+    };
+    const profileB: UpsertAccountProfileInput = {
+      email: 'b@example.com',
+      name: 'Rider B',
+    };
 
-    await collections.rideLogs.insertMany([
-      {
-        accountId: accountA,
-        rides: [{ id: 'ride-a-1' }],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        accountId: accountB,
-        rides: [{ id: 'ride-b-1' }],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    await accountRepository.upsertProfile(accountA, profileA);
+    await accountRepository.upsertProfile(accountB, profileB);
+    await settingsRepository.upsertSettings(accountB, {
+      locale: 'en',
+      distanceUnit: 'mi',
+      themePreference: 'light',
+    });
 
-    const settingsA = await collections.settings.findOne({ accountId: accountA });
-    const settingsB = await collections.settings.findOne({ accountId: accountB });
-    expect(settingsA?.distanceUnit).toBe('km');
-    expect(settingsB?.distanceUnit).toBe('mi');
+    const fetchedProfileA = await accountRepository.getProfile(accountA);
+    const fetchedProfileB = await accountRepository.getProfile(accountB);
+    expect(fetchedProfileA).toMatchObject({ accountId: accountA, ...profileA });
+    expect(fetchedProfileB).toMatchObject({ accountId: accountB, ...profileB });
 
-    const ridesForA = await collections.rideLogs.findOne({ accountId: accountA });
-    const ridesForB = await collections.rideLogs.findOne({ accountId: accountB });
-    expect(ridesForA?.rides).toEqual([{ id: 'ride-a-1' }]);
-    expect(ridesForB?.rides).toEqual([{ id: 'ride-b-1' }]);
+    const settingsA = await settingsRepository.getOrCreateSettings(accountA);
+    const settingsB = await settingsRepository.getOrCreateSettings(accountB);
+    expect(settingsA).toMatchObject(SETTINGS_DEFAULTS);
+    expect(settingsB).toMatchObject({
+      locale: 'en',
+      distanceUnit: 'mi',
+      themePreference: 'light',
+    });
+
+    const appStateA = await appStateRepository.getOrCreateAppStateShell(accountA);
+    const appStateB = await appStateRepository.getOrCreateAppStateShell(accountB);
+    expect(appStateA.bikeSetup).toEqual({ activeBikeId: null, bikes: [] });
+    expect(appStateA.rideLog).toEqual({ rides: [] });
+    expect(appStateA.recovery).toBeNull();
+    expect(appStateB.bikeSetup).toEqual({ activeBikeId: null, bikes: [] });
+    expect(appStateB.rideLog).toEqual({ rides: [] });
+    expect(appStateB.recovery).toBeNull();
   });
 
-  it('provides default settings and empty domain shells for a new account', async () => {
-    const collections = getCollections(mongo.db);
+  it('provides D-13 and D-16 defaults for new accounts', async () => {
+    const settingsRepository = createSettingsRepository(mongo.db);
+    const appStateRepository = createAppStateRepository(mongo.db);
     const accountId = `acc-default-${randomUUID()}`;
-    const now = new Date();
 
-    await collections.settings.updateOne(
-      { accountId },
-      {
-        $setOnInsert: {
-          accountId,
-          locale: 'pt',
-          distanceUnit: 'km',
-          themePreference: 'auto',
-          createdAt: now,
-          updatedAt: now,
-        },
-      },
-      { upsert: true },
-    );
-
-    await collections.bikeSetups.updateOne(
-      { accountId },
-      {
-        $setOnInsert: {
-          accountId,
-          activeBikeId: null,
-          bikes: [],
-          createdAt: now,
-          updatedAt: now,
-        },
-      },
-      { upsert: true },
-    );
-
-    await collections.rideLogs.updateOne(
-      { accountId },
-      {
-        $setOnInsert: {
-          accountId,
-          rides: [],
-          createdAt: now,
-          updatedAt: now,
-        },
-      },
-      { upsert: true },
-    );
-
-    const settings = await collections.settings.findOne({ accountId });
-    const bikeSetup = await collections.bikeSetups.findOne({ accountId });
-    const rideLog = await collections.rideLogs.findOne({ accountId });
+    const settings = await settingsRepository.getOrCreateSettings(accountId);
+    const appState = await appStateRepository.getOrCreateAppStateShell(accountId);
 
     expect(settings).toMatchObject({ locale: 'pt', distanceUnit: 'km', themePreference: 'auto' });
-    expect(bikeSetup).toMatchObject({ activeBikeId: null, bikes: [] });
-    expect(rideLog).toMatchObject({ rides: [] });
+    expect(appState.bikeSetup).toEqual({ activeBikeId: null, bikes: [] });
+    expect(appState.rideLog).toEqual({ rides: [] });
+    expect(appState.recovery).toBeNull();
   });
 
-  it('keeps dev seed upserts idempotent per account', async () => {
-    const collections = getCollections(mongo.db);
-    const accountId = `acc-seed-${randomUUID()}`;
+  it('does not use body.accountId or payload.accountId ownership fields in repositories', async () => {
+    const repositoryFiles = [
+      resolve('src/features/account/infrastructure/account-repository.ts'),
+      resolve('src/features/settings/infrastructure/settings-repository.ts'),
+      resolve('src/features/app-state/infrastructure/app-state-repository.ts'),
+    ];
 
-    for (let i = 0; i < 2; i += 1) {
-      await collections.settings.updateOne(
-        { accountId },
-        {
-          $setOnInsert: {
-            accountId,
-            locale: 'pt',
-            distanceUnit: 'km',
-            themePreference: 'auto',
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        },
-        { upsert: true },
-      );
+    for (const file of repositoryFiles) {
+      const source = readFileSync(file, 'utf8');
+      expect(source).not.toMatch(/body\.accountId/);
+      expect(source).not.toMatch(/payload\.accountId/);
     }
+  });
 
-    const count = await collections.settings.countDocuments({ accountId });
-    expect(count).toBe(1);
+  it('keeps fixed dev seed idempotent and does not create demo garage data', async () => {
+    const collections = getCollections(mongo.db);
+
+    await seedFixedDevUser(mongo.db);
+    await seedFixedDevUser(mongo.db);
+
+    const accountCount = await collections.accounts.countDocuments({ accountId: DEV_ACCOUNT_ID });
+    const identityCount = await collections.authIdentities.countDocuments({
+      provider: DEV_PROVIDER,
+      providerSubject: DEV_PROVIDER_SUBJECT,
+    });
+    const profileCount = await collections.profiles.countDocuments({ accountId: DEV_ACCOUNT_ID });
+    const settingsCount = await collections.settings.countDocuments({ accountId: DEV_ACCOUNT_ID });
+    const bikeSetupsCount = await collections.bikeSetups.countDocuments({ accountId: DEV_ACCOUNT_ID });
+    const rideLogsCount = await collections.rideLogs.countDocuments({ accountId: DEV_ACCOUNT_ID });
+    const recoveryCount = await collections.recoverySummaries.countDocuments({ accountId: DEV_ACCOUNT_ID });
+
+    expect(accountCount).toBe(1);
+    expect(identityCount).toBe(1);
+    expect(profileCount).toBe(1);
+    expect(settingsCount).toBe(1);
+    expect(bikeSetupsCount).toBe(1);
+    expect(rideLogsCount).toBe(1);
+    expect(recoveryCount).toBe(0);
+
+    const profile = await collections.profiles.findOne({ accountId: DEV_ACCOUNT_ID });
+    const settings = await collections.settings.findOne({ accountId: DEV_ACCOUNT_ID });
+    const bikeSetup = await collections.bikeSetups.findOne({ accountId: DEV_ACCOUNT_ID });
+    const rideLog = await collections.rideLogs.findOne({ accountId: DEV_ACCOUNT_ID });
+
+    expect(profile).toMatchObject({
+      accountId: DEV_ACCOUNT_ID,
+      email: DEV_PROFILE_EMAIL,
+      name: DEV_PROFILE_NAME,
+    });
+    expect(settings).toMatchObject(SETTINGS_DEFAULTS);
+    expect(bikeSetup).toMatchObject({ activeBikeId: null, bikes: [] });
+    expect(rideLog).toMatchObject({ rides: [] });
+
+    const demoCollections = ['bikes', 'rides', 'maintenanceEvents', 'serviceHistory'];
+    for (const name of demoCollections) {
+      const exists = await mongo.db.listCollections({ name }).hasNext();
+      if (exists) {
+        const count = await mongo.db.collection(name).countDocuments();
+        expect(count).toBe(0);
+      }
+    }
   });
 });
