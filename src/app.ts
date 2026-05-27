@@ -25,6 +25,8 @@ import { registerAdminBillingRoutes } from './features/billing/presentation/admi
 import { registerMySubscriptionRoutes } from './features/billing/presentation/me-subscription-routes.js';
 import { createComplaintService } from './features/complaints/application/complaint-service.js';
 import { registerComplaintRoutes } from './features/complaints/presentation/complaint-routes.js';
+import { createTelemetryService } from './features/telemetry/application/telemetry-service.js';
+import { registerTelemetryRoutes } from './features/telemetry/presentation/telemetry-routes.js';
 import { resolveLogLevel } from './config/env.js';
 
 function buildLoggerOptions(dependencies?: AppDependencies) {
@@ -120,6 +122,7 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       const bikeService = createBikeService({ db: dependencies.db });
       const billingService = createBillingService({ db: dependencies.db });
       const complaintService = createComplaintService({ db: dependencies.db });
+      const telemetryService = createTelemetryService({ db: dependencies.db });
 
       registerAuthPlugin(app, { tokenService });
       registerAuthRoutes(app, {
@@ -147,6 +150,9 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       });
       registerComplaintRoutes(app, {
         complaintService,
+      });
+      registerTelemetryRoutes(app, {
+        telemetryService,
       });
       registerPresetRoutes(app);
     }

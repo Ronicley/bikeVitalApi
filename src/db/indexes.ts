@@ -121,5 +121,21 @@ export async function ensureIndexes(db: Db): Promise<void> {
       { expiresAt: 1 },
       { name: 'ttl_passwordResetRateLimits_expiresAt', expireAfterSeconds: 0 },
     ),
+    collections.activityEvents.createIndex(
+      { eventId: 1 },
+      { name: 'uniq_activityEvents_eventId', unique: true },
+    ),
+    collections.activityEvents.createIndex(
+      { accountId: 1, receivedAt: -1 },
+      { name: 'idx_activityEvents_accountId_receivedAt' },
+    ),
+    collections.activityEvents.createIndex(
+      { receivedAt: -1, accountId: 1 },
+      { name: 'idx_activityEvents_receivedAt_accountId' },
+    ),
+    collections.activityEvents.createIndex(
+      { eventType: 1, receivedAt: -1 },
+      { name: 'idx_activityEvents_eventType_receivedAt' },
+    ),
   ]);
 }

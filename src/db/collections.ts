@@ -156,6 +156,17 @@ export interface PasswordResetRateLimitDocument extends Document {
   expiresAt: Date;
 }
 
+export interface ActivityEventDocument extends Document {
+  eventId: string;
+  accountId: string;
+  sessionId: string;
+  eventType: 'app_open' | 'session_restored' | 'sign_in' | 'screen_viewed' | 'ride_created' | 'bike_created';
+  screenName?: string;
+  metadata?: Record<string, string | number | boolean | null>;
+  occurredAt: Date;
+  receivedAt: Date;
+}
+
 export interface Collections {
   accounts: Collection<AccountDocument>;
   authIdentities: Collection<AuthIdentityDocument>;
@@ -172,6 +183,7 @@ export interface Collections {
   complaintAuditTrail: Collection<ComplaintAuditDocument>;
   passwordResetTokens: Collection<PasswordResetTokenDocument>;
   passwordResetRateLimits: Collection<PasswordResetRateLimitDocument>;
+  activityEvents: Collection<ActivityEventDocument>;
 }
 
 export function getCollections(db: Db): Collections {
@@ -191,6 +203,7 @@ export function getCollections(db: Db): Collections {
     complaintAuditTrail: db.collection<ComplaintAuditDocument>('complaintAuditTrail'),
     passwordResetTokens: db.collection<PasswordResetTokenDocument>('passwordResetTokens'),
     passwordResetRateLimits: db.collection<PasswordResetRateLimitDocument>('passwordResetRateLimits'),
+    activityEvents: db.collection<ActivityEventDocument>('activityEvents'),
   };
 }
 
@@ -209,4 +222,5 @@ export type AnyCollectionDocument =
   | WithId<ComplaintDocument>
   | WithId<ComplaintAuditDocument>
   | WithId<PasswordResetTokenDocument>
-  | WithId<PasswordResetRateLimitDocument>;
+  | WithId<PasswordResetRateLimitDocument>
+  | WithId<ActivityEventDocument>;
