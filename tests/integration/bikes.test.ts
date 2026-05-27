@@ -79,6 +79,24 @@ describe('bike routes', () => {
     expect(response.json()).toEqual({ error: { code: 'unauthorized', message: 'Unauthorized.' } });
   });
 
+  it('returns 415 for unsupported request media types', async () => {
+    const app = buildApp({ checkMongoReadiness: mongo.checkReadiness, db: mongo.db, env });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/bikes',
+      headers: { 'content-type': 'application/xml' },
+      payload: '<bike />',
+    });
+
+    expect(response.statusCode).toBe(415);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'unsupported_media_type',
+      },
+    });
+  });
+
   it('returns an empty setup for a new account', async () => {
     const app = buildApp({ checkMongoReadiness: mongo.checkReadiness, db: mongo.db, env });
     const accessToken = await signInDev(app);

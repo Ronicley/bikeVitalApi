@@ -1,6 +1,23 @@
 import type { FastifyInstance, FastifyError } from 'fastify';
 import { AppError, type ApiErrorBody } from '../shared/http/errors.js';
 
+function fastifyClientStatusCode(error: FastifyError | AppError | Error): number | undefined {
+  const statusCode = (error as FastifyError).statusCode;
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500 ? statusCode : undefined;
+}
+
+function fastifyClientErrorCode(statusCode: number): string {
+  if (statusCode === 400) {
+    return 'validation_failed';
+  }
+
+  if (statusCode === 415) {
+    return 'unsupported_media_type';
+  }
+
+  return 'bad_request';
+}
+
 /**
  * Fastify error handler plugin.
  *
@@ -8,8 +25,7 @@ import { AppError, type ApiErrorBody } from '../shared/http/errors.js';
  *   { error: { code, message, fields? } }
  *
  * - `AppError` instances map to their declared status code and code/message.
- * - Fastify validation errors (FST_ERR_VALIDATION) map to 400 validation_failed
- *   with field-level details where available.
+ * - Fastify client-side parser/validation errors preserve their 4xx status.
  * - All other errors render as 500 internal_error without stack/secret leakage.
  */
 export function registerErrorHandler(app: FastifyInstance): void {
@@ -36,17 +52,17 @@ export function registerErrorHandler(app: FastifyInstance): void {
       return reply.status(error.statusCode).send(body);
     }
 
-    // Fastify built-in validation error
-    if ('statusCode' in error && (error as FastifyError).statusCode === 400) {
-      const fastifyError = error as FastifyError;
-      request.log.warn({ code: 'validation_failed', statusCode: 400 }, 'Controller request validation failed');
+    const fastifyStatusCode = fastifyClientStatusCode(error);
+    if (fastifyStatusCode) {
+      const code = fastifyClientErrorCode(fastifyStatusCode);
+      request.log.warn({ code, statusCode: fastifyStatusCode }, 'Controller request rejected by Fastify');
       const body: ApiErrorBody = {
         error: {
-          code: 'validation_failed',
-          message: fastifyError.message || 'Invalid request payload.',
+          code,
+          message: error.message || 'Invalid request payload.',
         },
       };
-      return reply.status(400).send(body);
+      return reply.status(fastifyStatusCode).send(body);
     }
 
     // Unknown errors — do not leak stack traces or internal details
