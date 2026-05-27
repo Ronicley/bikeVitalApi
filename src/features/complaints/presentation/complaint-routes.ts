@@ -55,6 +55,12 @@ export function registerComplaintRoutes(
     return reply.status(200).send({ complaints });
   });
 
+  app.get('/v1/me/complaints/:id/timeline', { preHandler: app.requireAuth }, async (request: FastifyRequest<{ Params: { id: string } }>, reply) => {
+    const authContext = requireAuthContext(request);
+    const progress = await dependencies.complaintService.getMyComplaintProgress(authContext.accountId, request.params.id);
+    return reply.status(200).send(progress);
+  });
+
   app.get('/v1/admin/complaints', { preHandler: app.requireAdmin }, async (_request, reply) => {
     const complaints = await dependencies.complaintService.listComplaints();
     return reply.status(200).send({ complaints });

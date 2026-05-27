@@ -1,11 +1,12 @@
 import type { Db } from 'mongodb';
 import { forbidden, notFound } from '../../../shared/http/errors.js';
-import type { ComplaintStatus } from '../domain/complaint-types.js';
+import type { ComplaintProgress, ComplaintStatus } from '../domain/complaint-types.js';
 import { createComplaintRepository } from '../infrastructure/complaint-repository.js';
 
 export interface ComplaintService {
   createMyComplaint: (accountId: string, subject: string, message: string) => Promise<Awaited<ReturnType<ReturnType<typeof createComplaintRepository>['createComplaint']>>>;
   listMyComplaints: (accountId: string) => Promise<Awaited<ReturnType<ReturnType<typeof createComplaintRepository>['listMyComplaints']>>>;
+  getMyComplaintProgress: (accountId: string, complaintId: string) => Promise<ComplaintProgress>;
   listComplaints: () => Promise<Awaited<ReturnType<ReturnType<typeof createComplaintRepository>['listComplaints']>>>;
   updateComplaintAsAdmin: (input: {
     complaintId: string;
@@ -30,6 +31,23 @@ export function createComplaintService(dependencies: ComplaintServiceDependencie
 
     listMyComplaints(accountId) {
       return repository.listMyComplaints(accountId);
+    },
+
+    async getMyComplaintProgress(accountId, complaintId) {
+      const complaint = await repository.getComplaintById(complaintId);
+      if (!complaint || complaint.accountId !== accountId) {
+        throw notFound('Complaint not found.');
+      }
+
+      const timeline = await repository.listComplaintAuditTrail(complaintId);
+      return {
+        complaint,
+        timeline: timeline.map((event) => ({
+          changedAt: event.createdAt,
+          fromStatus: event.fromStatus as ComplaintStatus | null,
+          toStatus: event.toStatus as ComplaintStatus | null,
+        })),
+      };
     },
 
     listComplaints() {

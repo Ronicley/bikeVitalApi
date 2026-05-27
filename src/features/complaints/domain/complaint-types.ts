@@ -22,3 +22,14 @@ export interface ComplaintAuditEvent {
   note?: string;
   createdAt: string;
 }
+
+export interface ComplaintTimelineEvent {
+  changedAt: string;
+  fromStatus: ComplaintStatus | null;
+  toStatus: ComplaintStatus | null;
+}
+
+export interface ComplaintProgress {
+  complaint: Complaint;
+  timeline: ComplaintTimelineEvent[];
+}

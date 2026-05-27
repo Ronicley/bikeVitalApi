@@ -275,8 +275,10 @@ describe('admin workflows', () => {
 
     const adminAccountId = randomUUID();
     const userAccountId = randomUUID();
+    const outsiderAccountId = randomUUID();
     await seedEmailAccount({ accountId: adminAccountId, email: 'admin@example.com', password: 'password-123', role: 'admin' });
     await seedEmailAccount({ accountId: userAccountId, email: 'user@example.com', password: 'password-123', role: 'user' });
+    await seedEmailAccount({ accountId: outsiderAccountId, email: 'outsider@example.com', password: 'password-123', role: 'user' });
 
     const userSignIn = await app.inject({
       method: 'POST',
@@ -327,5 +329,46 @@ describe('admin workflows', () => {
 
     expect(updateComplaint.statusCode).toBe(200);
     expect(updateComplaint.json<{ status: string }>().status).toBe('in_review');
+
+    const myTimeline = await app.inject({
+      method: 'GET',
+      url: `/v1/me/complaints/${complaintId}/timeline`,
+      headers: {
+        authorization: `Bearer ${userToken}`,
+      },
+    });
+
+    expect(myTimeline.statusCode).toBe(200);
+    const timelinePayload = myTimeline.json<{
+      complaint: { complaintId: string; status: string };
+      timeline: Array<{ fromStatus: string | null; toStatus: string | null }>;
+    }>();
+    expect(timelinePayload.complaint.complaintId).toBe(complaintId);
+    expect(timelinePayload.complaint.status).toBe('in_review');
+    expect(timelinePayload.timeline.length).toBe(2);
+    expect(timelinePayload.timeline[0].fromStatus).toBe(null);
+    expect(timelinePayload.timeline[0].toStatus).toBe('open');
+    expect(timelinePayload.timeline[1].fromStatus).toBe('open');
+    expect(timelinePayload.timeline[1].toStatus).toBe('in_review');
+
+    const outsiderSignIn = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/email/sign-in',
+      payload: {
+        email: 'outsider@example.com',
+        password: 'password-123',
+      },
+    });
+    const outsiderToken = outsiderSignIn.json<{ accessToken: string }>().accessToken;
+
+    const outsiderTimeline = await app.inject({
+      method: 'GET',
+      url: `/v1/me/complaints/${complaintId}/timeline`,
+      headers: {
+        authorization: `Bearer ${outsiderToken}`,
+      },
+    });
+
+    expect(outsiderTimeline.statusCode).toBe(404);
   });
 });
