@@ -15,6 +15,9 @@ import { createAppStateService } from './features/app-state/application/app-stat
 import { registerAppStateRoutes } from './features/app-state/presentation/app-state-routes.js';
 import { createSettingsService } from './features/settings/application/settings-service.js';
 import { registerSettingsRoutes } from './features/settings/presentation/settings-routes.js';
+import { createBikeService } from './features/bikes/application/bike-service.js';
+import { registerBikeRoutes } from './features/bikes/presentation/bike-routes.js';
+import { registerPresetRoutes } from './features/bikes/presentation/preset-routes.js';
 
 /**
  * Dependencies injected into the app builder.
@@ -58,6 +61,7 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       const profileService = createProfileService({ db: dependencies.db });
       const appStateService = createAppStateService({ db: dependencies.db });
       const settingsService = createSettingsService({ db: dependencies.db });
+      const bikeService = createBikeService({ db: dependencies.db });
 
       registerAuthPlugin(app, { tokenService });
       registerAuthRoutes(app, {
@@ -73,6 +77,10 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       registerSettingsRoutes(app, {
         settingsService,
       });
+      registerBikeRoutes(app, {
+        bikeService,
+      });
+      registerPresetRoutes(app);
     }
   }
 
