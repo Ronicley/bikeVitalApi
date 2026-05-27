@@ -8,6 +8,7 @@ import { SETTINGS_DEFAULTS } from '../../settings/infrastructure/settings-reposi
 import { createRefreshSessionRepository } from '../infrastructure/refresh-session-repository.js';
 import type {
   AppleSignInInput,
+  AccountRole,
   AuthSuccessResponse,
   ChangePasswordInput,
   EmailAuthInput,
@@ -27,6 +28,7 @@ export interface AuthService {
   signInWithApple: (input: AppleSignInInput) => Promise<AuthSuccessResponse>;
   signUpWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
   signInWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
+  signInAdminWithEmail: (input: EmailAuthInput) => Promise<AuthSuccessResponse>;
   changePassword: (accountId: string, input: ChangePasswordInput) => Promise<void>;
   refreshSession: (refreshToken: string) => Promise<AuthSuccessResponse>;
   getCurrentSession: (accountId: string, sessionId: string) => Promise<AuthSuccessResponse['session']>;
@@ -111,6 +113,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
     const accountId = randomUUID();
     await collections.accounts.insertOne({
       accountId,
+      role: 'user',
       createdAt: now,
       updatedAt: now,
     });
@@ -136,6 +139,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
   async function issueAuthResponse(input: {
     accountId: string;
     provider: ProviderIdentity['provider'];
+    role: AccountRole;
     email?: string;
     name?: string;
     signedInAt?: Date;
@@ -148,6 +152,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       accountId: input.accountId,
       sessionId,
       provider: input.provider,
+        role: input.role,
       now: signedInAt,
     });
 
@@ -167,6 +172,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         user: {
           id: input.accountId,
           provider: input.provider,
+          role: input.role,
           email: input.email,
           name: input.name,
         },
@@ -175,6 +181,43 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       accessToken: issuedAccess.token,
       refreshToken,
     };
+  }
+
+  async function getAccountRole(accountId: string): Promise<AccountRole> {
+    const account = await collections.accounts.findOne({ accountId });
+    return account?.role === 'admin' ? 'admin' : 'user';
+  }
+
+  async function signInWithEmailInternal(input: EmailAuthInput, expectedRole?: AccountRole): Promise<AuthSuccessResponse> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const identity = await collections.authIdentities.findOne({
+      provider: 'email',
+      email: normalizedEmail,
+    });
+
+    if (!identity || !identity.passwordHash) {
+      throw unauthorized('Invalid email or password.');
+    }
+
+    const matches = await verifyPassword(input.password, identity.passwordHash);
+    if (!matches) {
+      throw unauthorized('Invalid email or password.');
+    }
+
+    const role = await getAccountRole(identity.accountId);
+    if (expectedRole && role !== expectedRole) {
+      throw forbidden('Admin role required.');
+    }
+
+    const profile = await accountRepository.getProfile(identity.accountId);
+
+    return issueAuthResponse({
+      accountId: identity.accountId,
+      provider: 'email',
+      role,
+      email: profile?.email,
+      name: profile?.name,
+    });
   }
 
   return {
@@ -187,6 +230,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: identity.accountId,
         provider: identity.provider,
+        role: await getAccountRole(identity.accountId),
         email: profile?.email,
         name: profile?.name,
       });
@@ -200,6 +244,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: account.accountId,
         provider: account.provider,
+        role: await getAccountRole(account.accountId),
         email: profile?.email,
         name: profile?.name,
       });
@@ -213,6 +258,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: account.accountId,
         provider: account.provider,
+        role: await getAccountRole(account.accountId),
         email: profile?.email,
         name: profile?.name,
       });
@@ -235,6 +281,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
 
       await collections.accounts.insertOne({
         accountId,
+        role: 'user',
         createdAt: now,
         updatedAt: now,
       });
@@ -262,35 +309,18 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId,
         provider: 'email',
+        role: 'user',
         email: profile?.email,
         name: profile?.name,
       });
     },
 
     async signInWithEmail(input) {
-      const normalizedEmail = input.email.trim().toLowerCase();
-      const identity = await collections.authIdentities.findOne({
-        provider: 'email',
-        email: normalizedEmail,
-      });
+      return signInWithEmailInternal(input);
+    },
 
-      if (!identity || !identity.passwordHash) {
-        throw unauthorized('Invalid email or password.');
-      }
-
-      const matches = await verifyPassword(input.password, identity.passwordHash);
-      if (!matches) {
-        throw unauthorized('Invalid email or password.');
-      }
-
-      const profile = await accountRepository.getProfile(identity.accountId);
-
-      return issueAuthResponse({
-        accountId: identity.accountId,
-        provider: 'email',
-        email: profile?.email,
-        name: profile?.name,
-      });
+    async signInAdminWithEmail(input) {
+      return signInWithEmailInternal(input, 'admin');
     },
 
     async changePassword(accountId, input) {
@@ -348,6 +378,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       return issueAuthResponse({
         accountId: rotated.next.accountId,
         provider: rotated.next.provider,
+        role: await getAccountRole(rotated.next.accountId),
         email: profile?.email,
         name: profile?.name,
         signedInAt: now,
@@ -372,6 +403,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         user: {
           id: accountId,
           provider: record.provider,
+          role: await getAccountRole(accountId),
           email: profile?.email,
           name: profile?.name,
         },

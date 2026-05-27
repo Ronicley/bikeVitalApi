@@ -31,6 +31,7 @@ export async function seedFixedDevUser(db: Db): Promise<SeedDevUserResult> {
         createdAt: now,
       },
       $set: {
+        role: 'user',
         updatedAt: now,
       },
     },

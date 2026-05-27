@@ -1,4 +1,5 @@
 export type AuthProvider = 'google' | 'apple' | 'dev' | 'email';
+export type AccountRole = 'user' | 'admin';
 
 export interface ProviderIdentity {
   provider: AuthProvider;
@@ -27,6 +28,7 @@ export interface AuthSession {
   user: {
     id: string;
     provider: AuthProvider;
+    role: AccountRole;
     email?: string;
     name?: string;
   };
@@ -43,6 +45,7 @@ export interface AccessTokenClaims {
   accountId: string;
   sessionId: string;
   provider: AuthProvider;
+  role: AccountRole;
   issuedAt: string;
   expiresAt: string;
 }

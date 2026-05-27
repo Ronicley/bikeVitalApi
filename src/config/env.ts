@@ -67,6 +67,9 @@ const envSchema = z.object({
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
 
+  // CORS
+  ADMIN_FRONTEND_ORIGINS: z.string().trim().optional(),
+
   // Google OAuth (required outside local/test — see D-08 guard below)
   GOOGLE_CLIENT_ID: z.string().trim().optional(),
 

@@ -121,6 +121,7 @@ describe('GET /v1/auth/session', () => {
       accountId: 'dev-account-local',
       sessionId: 'session-wrong-audience',
       provider: 'dev',
+      role: 'user',
     });
 
     const response = await app.inject({

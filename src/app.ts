@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerHealthRoutes } from './features/health/health-routes.js';
 import type { HealthDependencies } from './features/health/health-service.js';
@@ -9,6 +10,7 @@ import { createAuthService } from './features/auth/application/auth-service.js';
 import type { AuthService } from './features/auth/application/auth-service.js';
 import { registerAuthPlugin } from './plugins/auth.js';
 import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js';
+import { createPasswordResetService } from './features/auth/application/password-reset-service.js';
 import { createProfileService } from './features/account/application/profile-service.js';
 import { registerProfileRoutes } from './features/account/presentation/profile-routes.js';
 import { createAppStateService } from './features/app-state/application/app-state-service.js';
@@ -18,6 +20,11 @@ import { registerSettingsRoutes } from './features/settings/presentation/setting
 import { createBikeService } from './features/bikes/application/bike-service.js';
 import { registerBikeRoutes } from './features/bikes/presentation/bike-routes.js';
 import { registerPresetRoutes } from './features/bikes/presentation/preset-routes.js';
+import { createBillingService } from './features/billing/application/billing-service.js';
+import { registerAdminBillingRoutes } from './features/billing/presentation/admin-billing-routes.js';
+import { registerMySubscriptionRoutes } from './features/billing/presentation/me-subscription-routes.js';
+import { createComplaintService } from './features/complaints/application/complaint-service.js';
+import { registerComplaintRoutes } from './features/complaints/presentation/complaint-routes.js';
 import { resolveLogLevel } from './config/env.js';
 
 function buildLoggerOptions(dependencies?: AppDependencies) {
@@ -76,6 +83,18 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
     logger: buildLoggerOptions(dependencies),
   });
 
+  const corsOrigins = (
+    dependencies?.env?.ADMIN_FRONTEND_ORIGINS?.split(',') ??
+    ['http://localhost:9001', 'http://127.0.0.1:9001']
+  )
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  void app.register(cors, {
+    origin: corsOrigins,
+    credentials: true,
+  });
+
   registerErrorHandler(app);
 
   if (dependencies) {
@@ -89,14 +108,21 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
           env: dependencies.env,
           tokenService,
         });
+      const passwordResetService = createPasswordResetService({
+        db: dependencies.db,
+        nodeEnv: dependencies.env.NODE_ENV,
+      });
       const profileService = createProfileService({ db: dependencies.db });
       const appStateService = createAppStateService({ db: dependencies.db });
       const settingsService = createSettingsService({ db: dependencies.db });
       const bikeService = createBikeService({ db: dependencies.db });
+      const billingService = createBillingService({ db: dependencies.db });
+      const complaintService = createComplaintService({ db: dependencies.db });
 
       registerAuthPlugin(app, { tokenService });
       registerAuthRoutes(app, {
         authService,
+        passwordResetService,
         env: dependencies.env,
       });
       registerProfileRoutes(app, {
@@ -110,6 +136,15 @@ export function buildApp(dependencies?: AppDependencies): FastifyInstance {
       });
       registerBikeRoutes(app, {
         bikeService,
+      });
+      registerAdminBillingRoutes(app, {
+        billingService,
+      });
+      registerMySubscriptionRoutes(app, {
+        billingService,
+      });
+      registerComplaintRoutes(app, {
+        complaintService,
       });
       registerPresetRoutes(app);
     }

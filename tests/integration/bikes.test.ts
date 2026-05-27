@@ -51,6 +51,7 @@ async function issueAccessToken(accountId: string): Promise<string> {
     accountId,
     sessionId: `session-${accountId}`,
     provider: 'dev',
+    role: 'user',
   });
   return issued.token;
 }

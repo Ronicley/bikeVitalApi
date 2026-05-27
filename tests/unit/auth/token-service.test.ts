@@ -26,6 +26,7 @@ describe('token service', () => {
       accountId: 'account-123',
       sessionId: 'session-123',
       provider: 'dev',
+      role: 'user',
       now,
     });
 
@@ -35,6 +36,7 @@ describe('token service', () => {
     expect(claims.accountId).toBe('account-123');
     expect(claims.sessionId).toBe('session-123');
     expect(claims.provider).toBe('dev');
+    expect(claims.role).toBe('user');
   });
 
   it('rejects tokens signed with wrong audience', async () => {
@@ -48,6 +50,7 @@ describe('token service', () => {
       accountId: 'account-1',
       sessionId: 'session-1',
       provider: 'dev',
+      role: 'user',
     });
 
     await expect(expectedAudienceService.verifyAccessToken(issued.token)).rejects.toThrow();

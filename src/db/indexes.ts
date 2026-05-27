@@ -5,6 +5,14 @@ export async function ensureIndexes(db: Db): Promise<void> {
   const collections = getCollections(db);
 
   await Promise.all([
+    collections.accounts.createIndex(
+      { accountId: 1 },
+      { name: 'uniq_accounts_accountId', unique: true },
+    ),
+    collections.accounts.createIndex(
+      { role: 1 },
+      { name: 'idx_accounts_role' },
+    ),
     collections.authIdentities.createIndex(
       { provider: 1, providerSubject: 1 },
       { name: 'uniq_provider_providerSubject', unique: true },
@@ -52,6 +60,66 @@ export async function ensureIndexes(db: Db): Promise<void> {
     collections.recoverySummaries.createIndex(
       { accountId: 1 },
       { name: 'idx_recoverySummaries_accountId' },
+    ),
+    collections.subscriptionPlans.createIndex(
+      { planId: 1 },
+      { name: 'uniq_subscriptionPlans_planId', unique: true },
+    ),
+    collections.subscriptionPlans.createIndex(
+      { code: 1 },
+      { name: 'uniq_subscriptionPlans_code', unique: true },
+    ),
+    collections.subscriptions.createIndex(
+      { subscriptionId: 1 },
+      { name: 'uniq_subscriptions_subscriptionId', unique: true },
+    ),
+    collections.subscriptions.createIndex(
+      { accountId: 1, updatedAt: -1 },
+      { name: 'idx_subscriptions_accountId_updatedAt' },
+    ),
+    collections.invoices.createIndex(
+      { invoiceId: 1 },
+      { name: 'uniq_invoices_invoiceId', unique: true },
+    ),
+    collections.invoices.createIndex(
+      { accountId: 1, status: 1, dueAt: -1 },
+      { name: 'idx_invoices_accountId_status_dueAt' },
+    ),
+    collections.complaints.createIndex(
+      { complaintId: 1 },
+      { name: 'uniq_complaints_complaintId', unique: true },
+    ),
+    collections.complaints.createIndex(
+      { accountId: 1, createdAt: -1 },
+      { name: 'idx_complaints_accountId_createdAt' },
+    ),
+    collections.complaints.createIndex(
+      { status: 1, updatedAt: -1 },
+      { name: 'idx_complaints_status_updatedAt' },
+    ),
+    collections.complaintAuditTrail.createIndex(
+      { complaintId: 1, createdAt: -1 },
+      { name: 'idx_complaintAuditTrail_complaintId_createdAt' },
+    ),
+    collections.passwordResetTokens.createIndex(
+      { resetTokenId: 1 },
+      { name: 'uniq_passwordResetTokens_resetTokenId', unique: true },
+    ),
+    collections.passwordResetTokens.createIndex(
+      { tokenHash: 1 },
+      { name: 'uniq_passwordResetTokens_tokenHash', unique: true },
+    ),
+    collections.passwordResetTokens.createIndex(
+      { expiresAt: 1 },
+      { name: 'ttl_passwordResetTokens_expiresAt', expireAfterSeconds: 0 },
+    ),
+    collections.passwordResetRateLimits.createIndex(
+      { key: 1 },
+      { name: 'uniq_passwordResetRateLimits_key', unique: true },
+    ),
+    collections.passwordResetRateLimits.createIndex(
+      { expiresAt: 1 },
+      { name: 'ttl_passwordResetRateLimits_expiresAt', expireAfterSeconds: 0 },
     ),
   ]);
 }

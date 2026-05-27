@@ -2,6 +2,7 @@ import type { Collection, Db, Document, WithId } from 'mongodb';
 
 export interface AccountDocument extends Document {
   accountId: string;
+  role: 'user' | 'admin';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +69,93 @@ export interface RecoverySummaryDocument extends Document {
   updatedAt: Date;
 }
 
+export interface SubscriptionPlanDocument extends Document {
+  planId: string;
+  code: string;
+  name: string;
+  amountCents: number;
+  currency: string;
+  interval: 'monthly' | 'yearly';
+  isActive: boolean;
+  providerCustomerId?: string;
+  providerSubscriptionId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SubscriptionDocument extends Document {
+  subscriptionId: string;
+  accountId: string;
+  planId: string;
+  status: 'active' | 'paused' | 'canceled' | 'past_due';
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+  canceledAt: Date | null;
+  pausedAt: Date | null;
+  providerCustomerId?: string;
+  providerSubscriptionId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface InvoiceDocument extends Document {
+  invoiceId: string;
+  subscriptionId: string;
+  accountId: string;
+  amountDueCents: number;
+  amountPaidCents: number;
+  currency: string;
+  status: 'open' | 'paid' | 'void';
+  dueAt: Date;
+  paidAt: Date | null;
+  providerInvoiceId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ComplaintDocument extends Document {
+  complaintId: string;
+  accountId: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'in_review' | 'resolved' | 'rejected';
+  adminResponse?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ComplaintAuditDocument extends Document {
+  auditId: string;
+  complaintId: string;
+  actorAccountId: string;
+  actorRole: 'user' | 'admin';
+  action: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note?: string;
+  createdAt: Date;
+}
+
+export interface PasswordResetTokenDocument extends Document {
+  resetTokenId: string;
+  accountId: string;
+  email: string;
+  tokenHash: string;
+  expiresAt: Date;
+  consumedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PasswordResetRateLimitDocument extends Document {
+  key: string;
+  attempts: number;
+  windowStartedAt: Date;
+  expiresAt: Date;
+}
+
 export interface Collections {
   accounts: Collection<AccountDocument>;
   authIdentities: Collection<AuthIdentityDocument>;
@@ -77,6 +165,13 @@ export interface Collections {
   bikeSetups: Collection<BikeSetupDocument>;
   rideLogs: Collection<RideLogDocument>;
   recoverySummaries: Collection<RecoverySummaryDocument>;
+  subscriptionPlans: Collection<SubscriptionPlanDocument>;
+  subscriptions: Collection<SubscriptionDocument>;
+  invoices: Collection<InvoiceDocument>;
+  complaints: Collection<ComplaintDocument>;
+  complaintAuditTrail: Collection<ComplaintAuditDocument>;
+  passwordResetTokens: Collection<PasswordResetTokenDocument>;
+  passwordResetRateLimits: Collection<PasswordResetRateLimitDocument>;
 }
 
 export function getCollections(db: Db): Collections {
@@ -89,6 +184,13 @@ export function getCollections(db: Db): Collections {
     bikeSetups: db.collection<BikeSetupDocument>('bikeSetups'),
     rideLogs: db.collection<RideLogDocument>('rideLogs'),
     recoverySummaries: db.collection<RecoverySummaryDocument>('recoverySummaries'),
+    subscriptionPlans: db.collection<SubscriptionPlanDocument>('subscriptionPlans'),
+    subscriptions: db.collection<SubscriptionDocument>('subscriptions'),
+    invoices: db.collection<InvoiceDocument>('invoices'),
+    complaints: db.collection<ComplaintDocument>('complaints'),
+    complaintAuditTrail: db.collection<ComplaintAuditDocument>('complaintAuditTrail'),
+    passwordResetTokens: db.collection<PasswordResetTokenDocument>('passwordResetTokens'),
+    passwordResetRateLimits: db.collection<PasswordResetRateLimitDocument>('passwordResetRateLimits'),
   };
 }
 
@@ -100,4 +202,11 @@ export type AnyCollectionDocument =
   | WithId<SettingsDocument>
   | WithId<BikeSetupDocument>
   | WithId<RideLogDocument>
-  | WithId<RecoverySummaryDocument>;
+  | WithId<RecoverySummaryDocument>
+  | WithId<SubscriptionPlanDocument>
+  | WithId<SubscriptionDocument>
+  | WithId<InvoiceDocument>
+  | WithId<ComplaintDocument>
+  | WithId<ComplaintAuditDocument>
+  | WithId<PasswordResetTokenDocument>
+  | WithId<PasswordResetRateLimitDocument>;

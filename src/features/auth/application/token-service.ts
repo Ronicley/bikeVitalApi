@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { Env } from '../../../config/env.js';
 import { unauthorized } from '../../../shared/http/errors.js';
-import type { AccessTokenClaims, AuthProvider } from '../domain/auth-types.js';
+import type { AccessTokenClaims, AccountRole, AuthProvider } from '../domain/auth-types.js';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 
@@ -9,6 +9,7 @@ interface IssueAccessTokenInput {
   accountId: string;
   sessionId: string;
   provider: AuthProvider;
+  role: AccountRole;
   now?: Date;
 }
 
@@ -24,6 +25,10 @@ export interface TokenService {
 
 function isAuthProvider(value: unknown): value is AuthProvider {
   return value === 'google' || value === 'apple' || value === 'dev' || value === 'email';
+}
+
+function isAccountRole(value: unknown): value is AccountRole {
+  return value === 'user' || value === 'admin';
 }
 
 function requiredString(value: unknown, field: string): string {
@@ -43,7 +48,7 @@ export function createTokenService(env: Env): TokenService {
       const issuedAtSeconds = Math.floor(now.getTime() / 1000);
       const expiresAt = new Date(now.getTime() + ACCESS_TOKEN_TTL_SECONDS * 1000);
 
-      const token = await new SignJWT({ provider: input.provider, sid: input.sessionId })
+      const token = await new SignJWT({ provider: input.provider, sid: input.sessionId, role: input.role })
         .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
         .setIssuer(env.JWT_ISSUER)
         .setAudience(env.JWT_AUDIENCE)
@@ -89,6 +94,11 @@ export function createTokenService(env: Env): TokenService {
         throw unauthorized('Invalid access token provider.');
       }
 
+      const role = payload['role'];
+      if (!isAccountRole(role)) {
+        throw unauthorized('Invalid access token role.');
+      }
+
       if (typeof sid !== 'string' || sid !== sessionId) {
         throw unauthorized('Invalid access token session claim.');
       }
@@ -97,6 +107,7 @@ export function createTokenService(env: Env): TokenService {
         accountId,
         sessionId,
         provider,
+        role,
         issuedAt: new Date(issuedAtSeconds * 1000).toISOString(),
         expiresAt: new Date(expiresAtSeconds * 1000).toISOString(),
       };

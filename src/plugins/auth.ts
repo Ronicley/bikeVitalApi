@@ -5,7 +5,7 @@ import type {
   preHandlerHookHandler,
 } from 'fastify';
 import type { TokenService } from '../features/auth/application/token-service.js';
-import { unauthorized } from '../shared/http/errors.js';
+import { forbidden, unauthorized } from '../shared/http/errors.js';
 import type { AuthenticatedContext } from '../shared/http/auth-context.js';
 
 declare module 'fastify' {
@@ -15,6 +15,7 @@ declare module 'fastify' {
 
   interface FastifyInstance {
     requireAuth: preHandlerHookHandler;
+    requireAdmin: preHandlerHookHandler;
   }
 }
 
@@ -51,6 +52,26 @@ export function registerAuthPlugin(
       accountId: claims.accountId,
       sessionId: claims.sessionId,
       provider: claims.provider,
+      role: claims.role,
     };
+  });
+
+  app.decorate('requireAdmin', async function requireAdmin(
+    request: FastifyRequest,
+    _reply: FastifyReply,
+  ): Promise<void> {
+    const token = extractBearerToken(request);
+    const claims = await dependencies.tokenService.verifyAccessToken(token);
+
+    request.authContext = {
+      accountId: claims.accountId,
+      sessionId: claims.sessionId,
+      provider: claims.provider,
+      role: claims.role,
+    };
+
+    if (request.authContext?.role !== 'admin') {
+      throw forbidden('Admin role required.');
+    }
   });
 }

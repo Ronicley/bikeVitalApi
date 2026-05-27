@@ -14,9 +14,11 @@
     "test": "vitest run",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "typecheck": "tsc --noEmit",
-    "seed:dev": "node --env-file=.env dist/src/db/seed.js"
+    "seed:dev": "node --env-file=.env dist/src/db/seed.js",
+    "seed:admin": "node --env-file=.env dist/src/db/seed-admin.js"
   },
   "dependencies": {
+    "@fastify/cors": "^11.2.0",
     "bcryptjs": "^3.0.3",
     "fastify": "^5.8.5",
     "google-auth-library": "^10.6.2",
