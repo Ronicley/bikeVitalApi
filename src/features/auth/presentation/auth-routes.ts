@@ -4,6 +4,7 @@ import type { Env } from '../../../config/env.js';
 import type { AuthService } from '../application/auth-service.js';
 import { forbidden } from '../../../shared/http/errors.js';
 import { requireAuthContext } from '../../../shared/http/auth-context.js';
+import { logValidationWarning } from '../../../shared/http/controller-logging.js';
 
 const refreshRequestSchema = z.object({
   refreshToken: z.string().min(1),
@@ -53,12 +54,17 @@ export function registerAuthRoutes(
 ): void {
   const authService = dependencies.authService;
 
-  app.post('/v1/auth/dev/sign-in', async (_request, reply) => {
+  app.post('/v1/auth/dev/sign-in', async (request, reply) => {
     if (!(dependencies.env.NODE_ENV === 'development' || dependencies.env.NODE_ENV === 'test')) {
+      request.log.warn({ route: 'auth.devSignIn' }, 'Development sign-in blocked outside local environment');
       throw forbidden('Development sign-in is disabled in this environment.');
     }
 
     const result = await authService.signInWithDevUser();
+    request.log.info(
+      { route: 'auth.devSignIn', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Development sign-in completed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
@@ -66,6 +72,7 @@ export function registerAuthRoutes(
   app.post('/v1/auth/oauth/google', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = googleOAuthRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.googleSignIn', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -75,6 +82,10 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signInWithGoogle(parsed.data.providerToken);
+    request.log.info(
+      { route: 'auth.googleSignIn', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Google sign-in completed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
@@ -82,6 +93,7 @@ export function registerAuthRoutes(
   app.post('/v1/auth/oauth/apple', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = appleOAuthRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.appleSignIn', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -91,6 +103,10 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signInWithApple(parsed.data);
+    request.log.info(
+      { route: 'auth.appleSignIn', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Apple sign-in completed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
@@ -98,6 +114,7 @@ export function registerAuthRoutes(
   app.post('/v1/auth/email/sign-up', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = emailSignUpRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.emailSignUp', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -107,6 +124,10 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signUpWithEmail(parsed.data);
+    request.log.info(
+      { route: 'auth.emailSignUp', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Email sign-up completed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
@@ -114,6 +135,7 @@ export function registerAuthRoutes(
   app.post('/v1/auth/email/sign-in', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = emailAuthRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.emailSignIn', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -123,6 +145,10 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.signInWithEmail(parsed.data);
+    request.log.info(
+      { route: 'auth.emailSignIn', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Email sign-in completed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
@@ -130,6 +156,7 @@ export function registerAuthRoutes(
   app.post('/v1/auth/email/change-password', { preHandler: app.requireAuth }, async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = changePasswordRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.changePassword', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -140,12 +167,17 @@ export function registerAuthRoutes(
 
     const authContext = requireAuthContext(request);
     await authService.changePassword(authContext.accountId, parsed.data);
+    request.log.info(
+      { route: 'auth.changePassword', accountId: authContext.accountId, sessionId: authContext.sessionId },
+      'Password changed',
+    );
     return reply.status(204).send();
   });
 
   app.post('/v1/auth/refresh', async (request: FastifyRequest<{ Body: unknown }>, reply) => {
     const parsed = refreshRequestSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'auth.refreshSession', parsed.error.issues);
       return reply.status(400).send({
         error: {
           code: 'validation_failed',
@@ -155,12 +187,20 @@ export function registerAuthRoutes(
     }
 
     const result = await authService.refreshSession(parsed.data.refreshToken);
+    request.log.info(
+      { route: 'auth.refreshSession', accountId: result.session.user.id, provider: result.session.user.provider },
+      'Session refreshed',
+    );
     setNoStore(reply);
     return reply.status(200).send(result);
   });
 
   app.get('/v1/auth/session', { preHandler: app.requireAuth }, async (request, reply) => {
     const authContext = requireAuthContext(request);
+    request.log.debug(
+      { route: 'auth.getSession', accountId: authContext.accountId, sessionId: authContext.sessionId },
+      'Fetching current session',
+    );
     const session = await authService.getCurrentSession(authContext.accountId, authContext.sessionId);
     return reply.status(200).send({ session });
   });
@@ -168,6 +208,10 @@ export function registerAuthRoutes(
   app.post('/v1/auth/sign-out', { preHandler: app.requireAuth }, async (request, reply) => {
     const authContext = requireAuthContext(request);
     await authService.signOutCurrentSession(authContext.accountId, authContext.sessionId);
+    request.log.info(
+      { route: 'auth.signOut', accountId: authContext.accountId, sessionId: authContext.sessionId },
+      'Current session signed out',
+    );
     return reply.status(204).send();
   });
 }

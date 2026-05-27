@@ -12,6 +12,7 @@ export function registerAppStateRoutes(
 ): void {
   app.get('/v1/me/app-state', { preHandler: app.requireAuth }, async (request, reply) => {
     const authContext = requireAuthContext(request);
+    request.log.debug({ route: 'appState.get', accountId: authContext.accountId }, 'Fetching app state');
     const appState = await dependencies.appStateService.getAppState(authContext.accountId);
     return reply.status(200).send(appState);
   });

@@ -113,6 +113,7 @@ async function main() {
       env: {
         ...process.env,
         NODE_ENV: process.env.NODE_ENV ?? 'development',
+        LOG_LEVEL: process.env.LOG_LEVEL ?? 'debug',
         MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017',
         MONGODB_DATABASE: process.env.MONGODB_DATABASE ?? 'bikevital_dev',
         JWT_SECRET:

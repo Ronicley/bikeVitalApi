@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireAuthContext } from '../../../shared/http/auth-context.js';
 import { validationFailed, validationFieldsFromIssues } from '../../../shared/http/errors.js';
+import { logValidationWarning } from '../../../shared/http/controller-logging.js';
 import type { BikeService } from '../application/bike-service.js';
 
 const componentInputSchema = z
@@ -37,6 +38,7 @@ interface RegisterBikeRoutesDependencies {
 export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterBikeRoutesDependencies): void {
   app.get('/v1/bikes', { preHandler: app.requireAuth }, async (request, reply) => {
     const authContext = requireAuthContext(request);
+    request.log.debug({ route: 'bikes.list', accountId: authContext.accountId }, 'Fetching bike setup');
     const bikeSetup = await dependencies.bikeService.getBikeSetup(authContext.accountId);
     return reply.status(200).send(bikeSetup);
   });
@@ -45,11 +47,13 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
     const authContext = requireAuthContext(request);
     const parsed = createBikeSchema.safeParse(request.body);
     if (!parsed.success) {
+      logValidationWarning(request, 'bikes.create', parsed.error.issues);
       throw validationFailed('Invalid request payload.', validationFieldsFromIssues(parsed.error.issues));
     }
 
     const input = parsed.data;
     const bikeSetup = await dependencies.bikeService.createBike(authContext.accountId, input);
+    request.log.info({ route: 'bikes.create', accountId: authContext.accountId }, 'Bike created');
     return reply.status(201).send(bikeSetup);
   });
 
@@ -60,11 +64,16 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
       const authContext = requireAuthContext(request);
       const parsed = updateBikeSchema.safeParse(request.body);
       if (!parsed.success) {
+        logValidationWarning(request, 'bikes.update', parsed.error.issues);
         throw validationFailed('Invalid request payload.', validationFieldsFromIssues(parsed.error.issues));
       }
 
       const input = parsed.data;
       const bikeSetup = await dependencies.bikeService.updateBike(authContext.accountId, request.params.bikeId, input);
+      request.log.info(
+        { route: 'bikes.update', accountId: authContext.accountId, bikeId: request.params.bikeId },
+        'Bike updated',
+      );
       return reply.status(200).send(bikeSetup);
     },
   );
@@ -75,6 +84,10 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
     async (request: FastifyRequest<{ Params: BikeRouteParams }>, reply) => {
       const authContext = requireAuthContext(request);
       const bikeSetup = await dependencies.bikeService.archiveBike(authContext.accountId, request.params.bikeId);
+      request.log.info(
+        { route: 'bikes.archive', accountId: authContext.accountId, bikeId: request.params.bikeId },
+        'Bike archived',
+      );
       return reply.status(200).send(bikeSetup);
     },
   );
@@ -85,6 +98,10 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
     async (request: FastifyRequest<{ Params: BikeRouteParams }>, reply) => {
       const authContext = requireAuthContext(request);
       const bikeSetup = await dependencies.bikeService.restoreBike(authContext.accountId, request.params.bikeId);
+      request.log.info(
+        { route: 'bikes.restore', accountId: authContext.accountId, bikeId: request.params.bikeId },
+        'Bike restored',
+      );
       return reply.status(200).send(bikeSetup);
     },
   );
@@ -95,6 +112,10 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
     async (request: FastifyRequest<{ Params: BikeRouteParams }>, reply) => {
       const authContext = requireAuthContext(request);
       const bikeSetup = await dependencies.bikeService.selectActiveBike(authContext.accountId, request.params.bikeId);
+      request.log.info(
+        { route: 'bikes.selectActive', accountId: authContext.accountId, bikeId: request.params.bikeId },
+        'Active bike selected',
+      );
       return reply.status(200).send(bikeSetup);
     },
   );
@@ -102,6 +123,10 @@ export function registerBikeRoutes(app: FastifyInstance, dependencies: RegisterB
   app.delete('/v1/bikes/:bikeId', { preHandler: app.requireAuth }, async (request: FastifyRequest<{ Params: BikeRouteParams }>, reply) => {
     const authContext = requireAuthContext(request);
     const bikeSetup = await dependencies.bikeService.deleteArchivedBike(authContext.accountId, request.params.bikeId);
+    request.log.info(
+      { route: 'bikes.deleteArchived', accountId: authContext.accountId, bikeId: request.params.bikeId },
+      'Archived bike deleted',
+    );
     return reply.status(200).send(bikeSetup);
   });
 }

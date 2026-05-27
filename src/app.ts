@@ -18,6 +18,39 @@ import { registerSettingsRoutes } from './features/settings/presentation/setting
 import { createBikeService } from './features/bikes/application/bike-service.js';
 import { registerBikeRoutes } from './features/bikes/presentation/bike-routes.js';
 import { registerPresetRoutes } from './features/bikes/presentation/preset-routes.js';
+import { resolveLogLevel } from './config/env.js';
+
+function buildLoggerOptions(dependencies?: AppDependencies) {
+  const level = dependencies?.env?.LOG_LEVEL ?? resolveLogLevel();
+  const nodeEnv = dependencies?.env?.NODE_ENV ?? process.env['NODE_ENV'] ?? 'production';
+
+  if (nodeEnv === 'development') {
+    return {
+      level,
+      transport: {
+        target: 'pino-pretty',
+        options: {
+          colorize: true,
+          levelFirst: true,
+          translateTime: 'HH:MM:ss.l',
+          ignore: 'pid,hostname',
+        },
+      },
+    };
+  }
+
+  return {
+    level,
+    formatters: {
+      level(label: string) {
+        if (label === 'info') return { level: 'log' };
+        if (label === 'warn') return { level: 'warning' };
+
+        return { level: label };
+      },
+    },
+  };
+}
 
 /**
  * Dependencies injected into the app builder.
@@ -40,9 +73,7 @@ export interface AppDependencies extends HealthDependencies {
  */
 export function buildApp(dependencies?: AppDependencies): FastifyInstance {
   const app = Fastify({
-    logger: {
-      level: process.env['NODE_ENV'] === 'test' ? 'silent' : 'info',
-    },
+    logger: buildLoggerOptions(dependencies),
   });
 
   registerErrorHandler(app);

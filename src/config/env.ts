@@ -1,9 +1,61 @@
 import { z } from 'zod';
 
+const nodeEnvSchema = z
+  .enum(['development', 'test', 'production'])
+  .default('production');
+
+const logLevels = ['silent', 'debug', 'info', 'warn', 'error', 'fatal'] as const;
+
+export type LogLevel = (typeof logLevels)[number];
+
+function normalizeLogLevel(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === '') {
+    return undefined;
+  }
+
+  if (normalized === 'log') {
+    return 'info';
+  }
+
+  if (normalized === 'warning') {
+    return 'warn';
+  }
+
+  return normalized;
+}
+
+const logLevelSchema = z.preprocess(
+  normalizeLogLevel,
+  z.enum(logLevels).optional(),
+);
+
+function defaultLogLevel(nodeEnv: z.infer<typeof nodeEnvSchema>): LogLevel {
+  return nodeEnv === 'test' ? 'silent' : 'info';
+}
+
+export function resolveLogLevel(source: NodeJS.ProcessEnv = process.env): LogLevel {
+  const nodeEnvResult = nodeEnvSchema.safeParse(source.NODE_ENV);
+  const nodeEnv = nodeEnvResult.success ? nodeEnvResult.data : 'production';
+  const logLevelResult = logLevelSchema.safeParse(source.LOG_LEVEL);
+
+  if (!logLevelResult.success) {
+    throw new Error(
+      `Invalid LOG_LEVEL. Expected one of: ${[...logLevels, 'log', 'warning'].join(', ')}.`,
+    );
+  }
+
+  return logLevelResult.data ?? defaultLogLevel(nodeEnv);
+}
+
 const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('production'),
+  NODE_ENV: nodeEnvSchema,
+  LOG_LEVEL: logLevelSchema,
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
   // MongoDB
@@ -23,8 +75,10 @@ const envSchema = z.object({
   APPLE_TEAM_ID: z.string().trim().optional(),
   APPLE_KEY_ID: z.string().trim().optional(),
   APPLE_PRIVATE_KEY: z.string().trim().optional(),
-
-});
+}).transform((env) => ({
+  ...env,
+  LOG_LEVEL: env.LOG_LEVEL ?? defaultLogLevel(env.NODE_ENV),
+}));
 
 export type Env = z.infer<typeof envSchema>;
 

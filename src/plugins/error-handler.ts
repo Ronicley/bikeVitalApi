@@ -13,8 +13,19 @@ import { AppError, type ApiErrorBody } from '../shared/http/errors.js';
  * - All other errors render as 500 internal_error without stack/secret leakage.
  */
 export function registerErrorHandler(app: FastifyInstance): void {
-  app.setErrorHandler((error: FastifyError | AppError | Error, _request, reply) => {
+  app.setErrorHandler((error: FastifyError | AppError | Error, request, reply) => {
     if (error instanceof AppError) {
+      const logPayload = {
+        code: error.code,
+        statusCode: error.statusCode,
+      };
+
+      if (error.statusCode >= 500) {
+        request.log.error(logPayload, 'Controller request failed');
+      } else {
+        request.log.warn(logPayload, 'Controller request rejected');
+      }
+
       const body: ApiErrorBody = {
         error: {
           code: error.code,
@@ -28,6 +39,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     // Fastify built-in validation error
     if ('statusCode' in error && (error as FastifyError).statusCode === 400) {
       const fastifyError = error as FastifyError;
+      request.log.warn({ code: 'validation_failed', statusCode: 400 }, 'Controller request validation failed');
       const body: ApiErrorBody = {
         error: {
           code: 'validation_failed',
@@ -38,7 +50,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     }
 
     // Unknown errors — do not leak stack traces or internal details
-    app.log.error(error, 'Unhandled error');
+    request.log.error(error, 'Unhandled controller error');
     const body: ApiErrorBody = {
       error: {
         code: 'internal_error',
