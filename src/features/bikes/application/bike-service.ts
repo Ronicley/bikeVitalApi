@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
-import { notFound, validationFailed } from '../../../shared/http/errors.js';
+import { conflict, notFound, validationFailed } from '../../../shared/http/errors.js';
 import type {
   Bike,
   BikeComponent,
@@ -237,7 +237,7 @@ export function createBikeService(dependencies: BikeServiceDependencies): BikeSe
       const current = await bikeSetupRepository.getBikeSetup(accountId);
       const bike = requireBike(current, bikeId);
       if (bike.archivedAt === null) {
-        throw validationFailed('Only archived bikes can be deleted.');
+        throw conflict('Only archived bikes can be deleted.');
       }
 
       const bikes = current.bikes.filter((candidate) => candidate.id !== bikeId);
