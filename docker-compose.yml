@@ -2,7 +2,7 @@ services:
   mongodb:
     image: mongo:7
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongodb_data:/data/db
     environment:
@@ -17,13 +17,13 @@ services:
   api:
     build: .
     ports:
-      - "3000:3000"
+      - "9000:9000"
     depends_on:
       mongodb:
         condition: service_healthy
     environment:
       NODE_ENV: development
-      PORT: "3000"
+      PORT: "9000"
       LOG_LEVEL: debug
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DATABASE: bikevital_dev

@@ -3,7 +3,7 @@ import { validateEnv } from '../../../src/config/env.js';
 
 const baseEnv = {
   PORT: '3000',
-  MONGODB_URI: 'mongodb://localhost:27017',
+  MONGODB_URI: 'mongodb://localhost:27018',
   MONGODB_DATABASE: 'bikevital_test',
   JWT_SECRET: 'this-is-a-test-secret-that-has-more-than-thirty-two-chars',
   JWT_ISSUER: 'bikevital-api',

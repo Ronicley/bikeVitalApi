@@ -4,7 +4,7 @@ import { createGoogleProvider } from '../../../src/features/auth/infrastructure/
 const env = {
   NODE_ENV: 'test' as const,
   PORT: 3000,
-  MONGODB_URI: 'mongodb://localhost:27017',
+  MONGODB_URI: 'mongodb://localhost:27018',
   MONGODB_DATABASE: 'bikevital_test',
   JWT_SECRET: 'this-is-a-test-secret-that-has-more-than-thirty-two-chars',
   JWT_ISSUER: 'bikevital-api',

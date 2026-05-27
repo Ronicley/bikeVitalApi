@@ -5,7 +5,7 @@ import { getCollections } from '../../src/db/collections.js';
 import { ensureIndexes } from '../../src/db/indexes.js';
 import { createSettingsRepository } from '../../src/features/settings/infrastructure/settings-repository.js';
 
-const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27017';
+const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27018';
 const MONGODB_DATABASE = process.env['MONGODB_DATABASE'] ?? `bikevital_integration_${Date.now()}`;
 
 const mongo = createMongoConnection({

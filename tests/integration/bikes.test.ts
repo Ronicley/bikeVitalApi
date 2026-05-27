@@ -6,7 +6,7 @@ import { ensureIndexes } from '../../src/db/indexes.js';
 import { createTokenService } from '../../src/features/auth/application/token-service.js';
 import type { BikeSetupState } from '../../src/features/bikes/domain/bike-types.js';
 
-const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27017';
+const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27018';
 const MONGODB_DATABASE = process.env['MONGODB_DATABASE'] ?? `bikevital_integration_bikes_${Date.now()}`;
 
 const mongo = createMongoConnection({

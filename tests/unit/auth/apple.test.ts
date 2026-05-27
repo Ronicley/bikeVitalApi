@@ -5,7 +5,7 @@ import { validateEnv } from '../../../src/config/env.js';
 const env = {
   NODE_ENV: 'test' as const,
   PORT: 3000,
-  MONGODB_URI: 'mongodb://localhost:27017',
+  MONGODB_URI: 'mongodb://localhost:27018',
   MONGODB_DATABASE: 'bikevital_test',
   JWT_SECRET: 'this-is-a-test-secret-that-has-more-than-thirty-two-chars',
   JWT_ISSUER: 'bikevital-api',
@@ -74,7 +74,7 @@ describe('apple provider', () => {
         ...process.env,
         NODE_ENV: 'production',
         PORT: '3000',
-        MONGODB_URI: 'mongodb://localhost:27017',
+        MONGODB_URI: 'mongodb://localhost:27018',
         MONGODB_DATABASE: 'bikevital_prod',
         JWT_SECRET: 'this-is-a-production-secret-that-is-long-enough',
         JWT_ISSUER: 'bikevital-api',

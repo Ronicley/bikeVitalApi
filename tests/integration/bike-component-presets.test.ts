@@ -3,7 +3,7 @@ import { buildApp } from '../../src/app.js';
 import { createMongoConnection } from '../../src/db/client.js';
 import { ensureIndexes } from '../../src/db/indexes.js';
 
-const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27017';
+const MONGODB_URI = process.env['MONGODB_URI'] ?? 'mongodb://localhost:27018';
 const MONGODB_DATABASE = process.env['MONGODB_DATABASE'] ?? `bikevital_integration_presets_${Date.now()}`;
 
 const mongo = createMongoConnection({

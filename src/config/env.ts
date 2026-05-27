@@ -56,7 +56,7 @@ export function resolveLogLevel(source: NodeJS.ProcessEnv = process.env): LogLev
 const envSchema = z.object({
   NODE_ENV: nodeEnvSchema,
   LOG_LEVEL: logLevelSchema,
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PORT: z.coerce.number().int().min(1).max(65535).default(9000),
 
   // MongoDB
   MONGODB_URI: z.string().min(1),

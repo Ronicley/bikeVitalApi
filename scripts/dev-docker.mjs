@@ -81,7 +81,7 @@ async function waitForHealthReadiness() {
 
   while (Date.now() - startedAt < API_WAIT_TIMEOUT_MS) {
     try {
-      const response = await fetch('http://localhost:3000/health', {
+      const response = await fetch('http://localhost:9000/health', {
         signal: AbortSignal.timeout(2_000),
       });
       if (response.status === 200) {
@@ -114,7 +114,7 @@ async function main() {
         ...process.env,
         NODE_ENV: process.env.NODE_ENV ?? 'development',
         LOG_LEVEL: process.env.LOG_LEVEL ?? 'debug',
-        MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017',
+        MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27018',
         MONGODB_DATABASE: process.env.MONGODB_DATABASE ?? 'bikevital_dev',
         JWT_SECRET:
           process.env.JWT_SECRET ?? 'replace-this-with-a-strong-random-secret-at-least-32-chars',
