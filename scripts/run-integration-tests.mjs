@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
+const COMPOSE_FILE_ARGS = ['-f', 'docker-compose.dev.yml'];
+
 const MONGO_WAIT_TIMEOUT_MS = 60_000;
 const MONGO_WAIT_INTERVAL_MS = 2_000;
 
@@ -37,7 +39,7 @@ function sleep(ms) {
 }
 
 function ensureDockerMongoRunning() {
-  const upResult = runCommand('docker', ['compose', 'up', '-d', 'mongodb']);
+  const upResult = runCommand('docker', ['compose', ...COMPOSE_FILE_ARGS, 'up', '-d', 'mongodb']);
   if (upResult.error) {
     failWithResult(
       'Failed to execute Docker. Ensure Docker Desktop is installed and running before integration tests.',
@@ -59,6 +61,7 @@ function waitForMongoReadiness() {
   while (Date.now() - startedAt < MONGO_WAIT_TIMEOUT_MS) {
     const pingResult = runCommand('docker', [
       'compose',
+      ...COMPOSE_FILE_ARGS,
       'exec',
       '-T',
       'mongodb',
@@ -75,7 +78,7 @@ function waitForMongoReadiness() {
     sleep(MONGO_WAIT_INTERVAL_MS);
   }
 
-  const statusResult = runCommand('docker', ['compose', 'ps', 'mongodb']);
+  const statusResult = runCommand('docker', ['compose', ...COMPOSE_FILE_ARGS, 'ps', 'mongodb']);
   failWithResult(
     'MongoDB did not become ready within 60 seconds. Check docker compose status/logs.',
     statusResult,

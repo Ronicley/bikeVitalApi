@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
+const COMPOSE_FILE_ARGS = ['-f', 'docker-compose.dev.yml'];
+
 const VERIFY_HEALTH_ARG = '--verify-health';
 const MONGO_WAIT_TIMEOUT_MS = 60_000;
 const MONGO_WAIT_INTERVAL_MS = 2_000;
@@ -56,6 +58,7 @@ async function waitForMongoReadiness() {
   while (Date.now() - startedAt < MONGO_WAIT_TIMEOUT_MS) {
     const pingResult = runCommand('docker', [
       'compose',
+      ...COMPOSE_FILE_ARGS,
       'exec',
       '-T',
       'mongodb',
@@ -72,7 +75,7 @@ async function waitForMongoReadiness() {
     await sleep(MONGO_WAIT_INTERVAL_MS);
   }
 
-  const statusResult = runCommand('docker', ['compose', 'ps', 'mongodb']);
+  const statusResult = runCommand('docker', ['compose', ...COMPOSE_FILE_ARGS, 'ps', 'mongodb']);
   failWithResult('MongoDB did not become ready within 60 seconds.', statusResult);
 }
 
@@ -101,7 +104,11 @@ async function waitForHealthReadiness() {
 }
 
 async function main() {
-  runStep('docker', ['compose', 'up', '-d', 'mongodb'], 'Failed to start MongoDB service via Docker Compose.');
+  runStep(
+    'docker',
+    ['compose', ...COMPOSE_FILE_ARGS, 'up', '-d', 'mongodb'],
+    'Failed to start MongoDB service via Docker Compose.',
+  );
   await waitForMongoReadiness();
 
   runStep(process.execPath, ['node_modules/typescript/bin/tsc'], 'Build failed while preparing dev:docker startup.');
@@ -123,7 +130,11 @@ async function main() {
       },
     },
   );
-  runStep('docker', ['compose', 'up', '--build', '-d', 'api'], 'Failed to start API service via Docker Compose.');
+  runStep(
+    'docker',
+    ['compose', ...COMPOSE_FILE_ARGS, 'up', '--build', '-d', 'api'],
+    'Failed to start API service via Docker Compose.',
+  );
 
   if (verifyHealth) {
     try {
